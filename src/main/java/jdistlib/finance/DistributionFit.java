@@ -102,8 +102,7 @@ public final class DistributionFit {
 				if(observation.kind==Observation.Kind.EXACT) contribution=distribution.density(observation.lower,true);
 				else if(observation.kind==Observation.Kind.LEFT_CENSORED) contribution=distribution.cumulative(observation.upper,true,true);
 				else if(observation.kind==Observation.Kind.RIGHT_CENSORED) contribution=distribution.cumulative(observation.lower,false,true);
-				else { double probability=distribution.cumulative(observation.upper,true,false)-distribution.cumulative(observation.lower,true,false);
-					contribution=Math.log(probability); }
+				else contribution=distribution.logIntervalProbability(observation.lower, observation.upper);
 				value-=observation.weight*contribution;
 			}
 			if(loss!=null)value+=loss.value(distribution);

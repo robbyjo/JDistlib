@@ -39,9 +39,9 @@
         extreme-value packages, with its parameterization, defining density or mass,
         and the operations that are actually implemented.</p>
       <div class="reference-summary" aria-label="Reference summary">
-        <span><strong>129</strong> documented classes</span>
+        <span><strong>131</strong> documented classes</span>
         <span><strong>94</strong> scalar laws with full D/P/Q/R</span>
-        <span><strong>14</strong> vector or matrix laws</span>
+        <span><strong>15</strong> vector or matrix laws</span>
         <span><strong>12</strong> copula and joint-law classes</span>
       </div>
     </section>
@@ -226,6 +226,7 @@
             <tr><td><a href="api/jdistlib/MultivariateLaplace.html"><code>MultivariateLaplace</code></a></td><td>x∈ℝᵏ; location μ, covariance scale Σ</td><td>\(\mathbf X=\boldsymbol\mu+\sqrt{W}\,\mathbf Z,\quad W\sim\operatorname{Exp}(1),\quad \mathbf Z\sim N_k(\mathbf0,\Sigma)\)</td><td class="methods">DP–R</td></tr>
             <tr><td><a href="api/jdistlib/MultivariateLogNormal.html"><code>MultivariateLogNormal</code></a></td><td>xᵢ&gt;0; log-mean μ, log-covariance Σ</td><td>\(\log\mathbf X\sim N_k(\boldsymbol\mu,\Sigma),\qquad f_{\mathbf X}(\mathbf x)=\dfrac{f_N(\log\mathbf x)}{\prod_i x_i}\)</td><td class="methods">DP–R <span title="equicoordinate quantile">Q*</span></td></tr>
             <tr><td><a href="api/jdistlib/MultivariateNormal.html"><code>MultivariateNormal</code></a></td><td>x∈ℝᵏ; mean μ, covariance Σ</td><td>\(f(\mathbf x)=\dfrac{\exp[-q(\mathbf x)/2]}{(2\pi)^{k/2}|\Sigma|^{1/2}}\)</td><td class="methods">DP–R <span title="equicoordinate and radial quantiles">Q*</span></td></tr>
+            <tr><td><a href="api/jdistlib/TruncatedMultivariateNormal.html"><code>TruncatedMultivariateNormal</code></a></td><td>positive-definite Gaussian restricted to a box B</td><td>\(f_B(x)=f(x)\mathbf{1}_{B}(x)/\Pr(X\in B)\)</td><td class="methods">density, box mass, RNG</td></tr>
             <tr><td><a href="api/jdistlib/MultivariatePowerExponential.html"><code>MultivariatePowerExponential</code></a></td><td>x∈ℝᵏ; location μ, scatter Σ, shape β</td><td>\(f(\mathbf x)=C(k,\beta)|\Sigma|^{-1/2}\exp\!\left[-\dfrac{q(\mathbf x)^\beta}{2}\right]\)</td><td class="methods">DP–R <span title="radial quantile">Q*</span></td></tr>
             <tr><td><a href="api/jdistlib/MultivariateStudentT.html"><code>MultivariateStudentT</code></a></td><td>x∈ℝᵏ; location μ, scale Σ, df ν</td><td>\(f(\mathbf x)=\dfrac{\Gamma((\nu+k)/2)}{\Gamma(\nu/2)(\nu\pi)^{k/2}|\Sigma|^{1/2}}\left[1+\dfrac{q(\mathbf x)}{\nu}\right]^{-(\nu+k)/2}\)</td><td class="methods">DP–R <span title="equicoordinate and radial quantiles">Q*</span></td></tr>
             <tr><td><a href="api/jdistlib/Wishart.html"><code>Wishart</code></a></td><td>positive-definite k×k matrix; df ν, scale Σ or Cholesky L</td><td>\(f(X)=\dfrac{|X|^{(\nu-k-1)/2}e^{-\operatorname{tr}(\Sigma^{-1}X)/2}}{2^{\nu k/2}|\Sigma|^{\nu/2}\Gamma_k(\nu/2)}\)</td><td class="methods">DPR <span title="named quadratic-form, standardized-trace, and determinant events">P*</span></td></tr>
@@ -268,6 +269,7 @@
             <tr><td><a href="api/jdistlib/Ansari.html"><code>Ansari</code></a></td><td>integer Ansari–Bradley rank statistic; sample sizes m,n</td><td>\(\Pr(A=a)=\dfrac{\#\{\text{rank allocations with score }a\}}{\binom{m+n}{m}}\)</td><td class="methods">DPQR</td></tr>
             <tr><td><a href="api/jdistlib/evd/Extreme.html"><code>evd.Extreme</code></a></td><td>minimum or maximum of n IID draws from supplied F</td><td>\(F_{\max}(x)=F(x)^n,\qquad F_{\min}(x)=1-[1-F(x)]^n\)</td><td class="methods">DPQR</td></tr>
             <tr><td><a href="api/jdistlib/Kendall.html"><code>Kendall</code></a></td><td>inversion count 0,…,n(n−1)/2 (with τ conversions)</td><td>\(\Pr(K=k)=\dfrac{M(n,k)}{n!}\), where \(M\) is the Mahonian inversion count</td><td class="methods">DPQR <span title="calculate_tau and calculate_count">τ conversion</span></td></tr>
+            <tr><td><a href="api/jdistlib/WeightedChiSquare.html"><code>WeightedChiSquare</code></a></td><td>independent standard normals and nonnegative weights</td><td>\(\Pr(\sum_i w_i Z_i^2 &gt; q)\)</td><td class="methods">checked upper tail</td></tr>
             <tr><td><a href="api/jdistlib/evd/Order.html"><code>evd.Order</code></a></td><td>j-th order statistic of n IID draws from supplied F</td><td>\(f_{j:n}(x)=\dfrac{n!}{(j-1)!(n-j)!}f(x)F(x)^{j-1}[1-F(x)]^{n-j}\)</td><td class="methods">DPQR</td></tr>
             <tr><td><a href="api/jdistlib/SignRank.html"><code>SignRank</code></a></td><td>Wilcoxon signed-rank statistic; sample size n</td><td>\(\Pr(W=w)=\dfrac{\#\{A\subseteq\{1,\ldots,n\}:\sum_{i\in A}i=w\}}{2^n}\)</td><td class="methods">DPQR <span title="stateful table; use an instance per concurrent caller">instance</span></td></tr>
             <tr><td><a href="api/jdistlib/Spearman.html"><code>Spearman</code></a></td><td>Spearman rank statistic; permutation size n</td><td>\(S=\sum_i(i-R_i)^2,\qquad R\ \text{a uniform random permutation}\)</td><td class="methods">DPQR <span title="exact and AS 89 / t approximations">approximations</span></td></tr>

@@ -10,6 +10,85 @@ factories fit together and how to define a general monotone transformation.
 
 Use the smallest API that expresses the distribution you have.
 
+## Interval probabilities and censored observations
+
+`law.intervalProbability(a, b)` returns the probability of `a < X <= b`.
+`law.logIntervalProbability(a, b)` returns its natural logarithm directly.
+The endpoint convention includes an atom at `b` and excludes one at `a`.
+Infinite bounds are supported. Equal bounds give zero mass. Reversed or NaN
+bounds give NaN. The generic calculation uses the underlying distribution's
+log CDF and log survival function. The normal law also handles narrow intervals
+by integrating a local density expansion.
+
+```java
+Normal standard = new Normal();
+double mass = standard.intervalProbability(9, 10);        // 1.1285122074e-19
+double logMass = standard.logIntervalProbability(40, 41); // -804.6084420
+DistributionFit.Observation observation = DistributionFit.Observation.interval(40, 41);
+```
+
+`DistributionFit.fit` and `maximumLikelihood` use that same log probability
+for interval observations, including when the ordinary probability underflows.
+
+## Weighted chi-square tails and ACAT
+
+For a kernel or variance-component test with nonnegative eigenvalues, supply
+one weight per independent squared standard normal. Repeated eigenvalues are
+repeated entries, and zero weights are allowed.
+
+```java
+NumericalEstimate tail = WeightedChiSquare.survival(80, new double[]{1, 1, 2, 2}, 1e-14, 100000);
+double p = tail.valueOrThrow();  // about 4.12e-9
+double logCombined = PValueCombination.logAcat(new double[]{Math.log(p), -300}, new double[]{1, 2});
+```
+
+`NumericalEstimate` is in `jdistlib.finance`. Its error indicator is on the
+**absolute probability scale**. Choose a tolerance smaller than the tail you
+need to resolve and inspect `getAbsoluteError()`. The method uses a scaled
+chi-square law for equal roots, angular quadrature for two unequal roots, and
+Davies' midpoint inversion or Ruben's positive chi-square series for larger
+spectra. It can return zero with an upper bound
+when the entire tail fits inside the tolerance. `getStrategy()` identifies
+the path. `isConverged()` indicates whether the estimate met the tolerance
+within the term budget. [Davies and related quadratic-form methods](https://cran.r-project.org/package=CompQuadForm)
+
+`jdistlib.disttest.PValueCombination.acat` takes ordinary p-values and
+returns an ordinary p-value. `logAcat` takes and returns natural logs. Pass
+`null` for equal weights or supply prespecified nonnegative weights with a
+positive total. Zero-weight entries have no effect. A positive-weight exact
+zero or one determines the output. Supplying both makes the combination
+undefined and throws. Under dependence the Cauchy reference is a tail
+approximation. One use is to combine related tests within each gene, then
+adjust the combined p-values across genes. [Liu et al., 2019](https://doi.org/10.1016/j.ajhg.2019.01.002)
+
+## Box-truncated multivariate normal
+
+```java
+TruncatedMultivariateNormal box = new TruncatedMultivariateNormal(
+    new double[]{0, 0}, new double[][]{{1, 0.5}, {0.5, 1}},
+    new double[]{40, 40}, new double[]{Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY});
+double logBoxProbability = box.getLogProbability();  // about -1074.93
+double conditionalLogDensity = box.density(new double[]{40.01, 40.02}, true);
+double[] draw = box.random(new MersenneTwister(42), 10000);
+```
+
+Supply a finite mean, symmetric positive-definite covariance and lower and
+upper bounds in the same coordinate order. The object caches a reordered
+Cholesky factor and samples with sequentially truncated, exponentially tilted
+normal proposals. A concave log-weight bound supplies the rejection envelope.
+Each accepted draw is independent given an independent random stream.
+Diagonal boxes have analytic log normalizers and unit acceptance.
+
+For correlated boxes, randomized quadrature estimates the mean acceptance
+probability. `getAcceptanceEstimate()` reports its value, absolute error
+indicator, status and evaluation count. The relative error indicator of the box
+mass is the acceptance error divided by the acceptance estimate. The overload
+taking `MultivariateProbabilityOptions` and a random engine controls this
+calculation. Conditional densities require a converged positive normalizer.
+Samples use the supplied stream and rejection envelope independently of the
+normalizer estimate. Exhausting the per-draw proposal budget throws.
+[Botev, Gaussian simulation under linear restrictions](https://doi.org/10.1111/rssb.12162)
+
 ## Finance, tail risk, and option-implied distributions (0.9.0+)
 
 Use `jdistlib.finance.FinancialRisk` when the input is already a distribution

@@ -98,6 +98,16 @@ double[] quantileQ = MultipleTesting.qValues(
     <section class="guide-section" id="missing"><p class="eyebrow">Input contract</p><h2>Use NaN for missing p-values</h2><p><code>NaN</code> is preserved at the same position and excluded from the default test count. Every other input must be finite and between zero and one. This replaces QGeneric's private undefined-value sentinel and prevents silent ordering errors.</p><p>The implementation also corrects the legacy Šidák direction: adjusted values use <code>1 - (1 - p)^m</code>, evaluated through stable logarithmic functions for very small probabilities.</p></section>
     <section class="guide-section" id="sources"><p class="eyebrow">Scientific sources</p><h2>Every adjustment maps to its primary method</h2><aside class="citation-note"><ul><li>FWER: <a href="citations.html#cite-holm">Holm</a> and <a href="citations.html#cite-hochberg-hommel">Hochberg/Hommel</a>.</li><li>Batch FDR: <a href="citations.html#cite-bh">BH</a>, <a href="citations.html#cite-by">BY</a>, <a href="citations.html#cite-bky">adaptive BKY</a>, <a href="citations.html#cite-gbs">GBS</a>, and <a href="citations.html#cite-storey">Storey q-values</a>.</li><li>Structure and prior information: <a href="citations.html#cite-weighted-testing">weighted testing</a> and <a href="citations.html#cite-grouped-fdr">selective grouped FDR</a>.</li><li>Streams and exact tests: <a href="citations.html#cite-online-fdr">LORD++/SAFFRON</a> and <a href="citations.html#cite-discrete-fdr">discrete DBH</a>.</li></ul></aside></section>
     <section class="guide-section guide-next"><p class="eyebrow">Reference</p><h2>Use the complete example</h2><p>The <a href="https://github.com/robbyjo/JDistlib/blob/master/examples/MultipleTestingExamples.java">compiled example</a> covers batch, weighted, grouped, online, discrete, log-scale, censored, and q-value workflows. See the <a href="api/jdistlib/disttest/MultipleTesting.html">batch JavaDoc</a>, <a href="api/jdistlib/disttest/DiscreteFdr.html">discrete JavaDoc</a>, <a href="api/jdistlib/disttest/online/OnlineFdrController.html">online JavaDoc</a>, and searchable <a href="citations.html#testing">testing bibliography</a>.</p></section>
+    <section class="guide-section" id="acat">
+      <h2>Combine related tests with weighted ACAT</h2>
+      <p>For tests of the same gene or region, combine their p-values before adjusting across regions.
+        Supply prespecified nonnegative weights, or pass <code>null</code> for equal weights.
+        Under dependence the reference distribution gives a tail approximation.</p>
+      <pre><code>double logP = PValueCombination.logAcat(new double[]{-1200, -5}, new double[]{1, 2});</code></pre>
+      <p>The input and output are natural logs. Use <code>acat</code> for ordinary probabilities.
+        <a href="api/jdistlib/disttest/PValueCombination.html">Java API</a> ·
+        <a href="citations.html#cite-acat">Liu et al., 2019</a></p>
+    </section>
   </main>
   <footer><span>JDistlib multiple-testing guide.</span><span>Core API from 0.7.0; weighted, grouped, online, discrete, and GBS additions from 0.7.1.</span></footer>
 </body>

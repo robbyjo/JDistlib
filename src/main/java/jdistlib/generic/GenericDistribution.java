@@ -16,6 +16,7 @@ package jdistlib.generic;
 
 import jdistlib.rng.MersenneTwister;
 import jdistlib.rng.RandomEngine;
+import jdistlib.math.MathFunctions;
 
 /**
  * An interface for a generic distribution. All parameters have to be encoded (either as fields or otherwise).
@@ -30,6 +31,29 @@ public abstract class GenericDistribution {
 	public abstract double cumulative(double p, boolean lower_tail, boolean log_p);
 	public abstract double quantile(double q, boolean lower_tail, boolean log_p);
 	public abstract double random();
+
+	/** Probability of the half-open interval (lower, upper], including atoms at upper. */
+	public double intervalProbability(double lower, double upper) {
+		return Math.exp(logIntervalProbability(lower, upper));
+	}
+
+	/**
+	 * Natural log of P(lower &lt; X &lt;= upper), using the distribution's log tails.
+	 * Equal endpoints give negative infinity. Reversed bounds and NaNs give NaN.
+	 */
+	public double logIntervalProbability(double lower, double upper) {
+		if (!(lower <= upper)) return Double.NaN;
+		if (lower == upper) return Double.NEGATIVE_INFINITY;
+		double logLeft = cumulative(lower, true, true);
+		double logRight = cumulative(upper, false, true);
+		if (logLeft < -Math.log(4.0) && logRight < -Math.log(4.0)) {
+			return MathFunctions.logspace_sub(0.0, MathFunctions.logspace_add(logLeft, logRight));
+		}
+		if (logLeft <= logRight) {
+			return MathFunctions.logspace_sub(cumulative(upper, true, true), logLeft);
+		}
+		return MathFunctions.logspace_sub(cumulative(lower, false, true), logRight);
+	}
 
 	public double[] density(double[] x, boolean log) {
 		double[] v = new double[x.length];

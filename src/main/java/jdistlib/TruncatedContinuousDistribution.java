@@ -21,22 +21,11 @@ public final class TruncatedContinuousDistribution extends GenericDistribution
 		this.base = base;
 		this.lower = lower;
 		this.upper = upper;
-		logRetainedProbability = logInterval(lower, upper);
+		logRetainedProbability = base.logIntervalProbability(lower, upper);
 		retainedProbability = Math.exp(logRetainedProbability);
 		if (!Double.isFinite(logRetainedProbability)) {
 			throw new IllegalArgumentException("truncation interval has no finite positive mass");
 		}
-	}
-
-	private double logInterval(double a, double b) {
-		double upperCdf = base.cumulative(b, true, true);
-		if (upperCdf <= -Math.log(2.0)) {
-			return upperCdf + DistributionUtil.logOneMinusExp(
-					base.cumulative(a, true, true) - upperCdf);
-		}
-		double lowerSurvival = base.cumulative(a, false, true);
-		return lowerSurvival + DistributionUtil.logOneMinusExp(
-				base.cumulative(b, false, true) - lowerSurvival);
 	}
 
 	public GenericDistribution getBaseDistribution() { return base; }
@@ -57,8 +46,8 @@ public final class TruncatedContinuousDistribution extends GenericDistribution
 		if (Double.isNaN(x)) return Double.NaN;
 		if (x <= lower) return DistributionUtil.boundary(false, lowerTail, logP);
 		if (x >= upper) return DistributionUtil.boundary(true, lowerTail, logP);
-		double value = Math.min(0.0, (lowerTail ? logInterval(lower, x)
-				: logInterval(x, upper)) - logRetainedProbability);
+		double value = Math.min(0.0, (lowerTail ? base.logIntervalProbability(lower, x)
+				: base.logIntervalProbability(x, upper)) - logRetainedProbability);
 		return logP ? value : Math.exp(value);
 	}
 

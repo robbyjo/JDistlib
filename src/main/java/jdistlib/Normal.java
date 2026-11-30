@@ -613,6 +613,20 @@ public class Normal extends GenericDistribution implements SupportedDistribution
 		return cumulative(p, mu, sigma, lower_tail, log_p);
 	}
 
+	@Override public double logIntervalProbability(double lower, double upper) {
+		double width = upper - lower;
+		double scaledWidth = width / sigma;
+		double midpoint = ((lower - mu) + width * 0.5) / sigma;
+		double slope = midpoint * scaledWidth;
+		if (width > 0 && scaledWidth + Math.abs(slope) < 1e-3) {
+			// Integrate the normal density's Taylor expansion about the midpoint.
+			// The next relative term is O((scaledWidth + |slope|)^4 / 1920).
+			return Math.log(width) - Math.log(sigma) + density(midpoint, 0, 1, true)
+					+ Math.log1p((slope * slope - scaledWidth * scaledWidth) / 24);
+		}
+		return super.logIntervalProbability(lower, upper);
+	}
+
 	@Override
 	public double quantile(double q, boolean lower_tail, boolean log_p) {
 		return quantile(q, mu, sigma, lower_tail, log_p);

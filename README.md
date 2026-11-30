@@ -15,6 +15,9 @@ maps documented method families to primary papers and audited implementation pro
   probability, quantile, and random-sampling APIs where applicable.
 - Custom distributions, mixtures, transformations, copulas, and dependence modeling.
 - Goodness-of-fit tests, multiple testing, and false discovery rate control.
+- Stable interval probabilities for censored observations, weighted chi-square
+  tails for kernel tests, weighted ACAT, and box-truncated multivariate normal
+  densities and samples. See the [API guide](docs/API_GUIDE.md#interval-probabilities-and-censored-observations).
 - Bayesian modeling and MCMC, automatic differentiation, diagnostics, and
   JDistlib and supported Stan model scripts.
 - Numerical integration, optimization, and algebraic, ODE, and DAE solvers.

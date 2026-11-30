@@ -2,6 +2,13 @@ What's new:
 
 Unreleased:
 
+* Added scalar interval and log-interval probabilities and used them for
+  interval-censored likelihoods and conditional distributions.
+* Added checked weighted chi-square upper tails for nonnegative eigenvalues
+  and weighted ACAT for ordinary and log p-values.
+* Added box-truncated multivariate Gaussian density and independent sampling,
+  including log normalization and proposal acceptance diagnostics.
+
 Version 0.10.6 (November 23, 2026):
 
 * Matched R r90955 / PR#19351: bandwidth pair counting now retains the

@@ -1,6 +1,17 @@
 What's new:
 
-Unreleased:
+Version 0.10.7 (December 3, 2026):
+
+* Fixed numerical tails, quantiles, weighted multiple-testing adjustments,
+  finite-grid probabilities, vector operations, and indexed sorting.
+* Corrected sampler cancellation and checkpoint counts, extreme-scale
+  automatic derivatives, and CPU/GPU linear algebra boundary cases.
+* Reused prepared categorical tables, Poisson-binomial mass tables,
+  multivariate covariance factors, RK45 stages, and sparse Cholesky ordering
+  work. Published matched Linux timings and regression coverage in
+  docs/NUMERICAL_AUDIT_2026-12-03.md.
+* Replaced biased permutations with Fisher–Yates, changing seeded shuffle
+  results. Empirical point masses now count exact matching observations.
 
 * Added scalar interval and log-interval probabilities and used them for
   interval-censored likelihoods and conditional distributions.

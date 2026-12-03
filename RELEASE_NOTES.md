@@ -1,4 +1,68 @@
-# JDistlib 0.10.6
+# JDistlib 0.10.7
+
+JDistlib 0.10.7 improves probability calculations, inference, and accelerated
+linear algebra, and reduces repeated work in distribution queries, sampling,
+ODE integration, and sparse factorization. The release also includes the
+interval, weighted-tail, and truncated-Gaussian APIs added since 0.10.6.
+
+## Numerical and runtime fixes
+
+* Preserve small and log probabilities in categorical, Poisson-binomial,
+  uniform, extreme-value, order-statistic, and finite-grid distributions.
+* Correct log-scale Šidák adjustments, weighted Holm remaining-family sums,
+  extreme positive weights, and large declared family sizes.
+* Correct signed indexed sorting, vector operations, full-population sampling
+  in blocks, and incomplete random-engine checkpoint recovery.
+* Correct cancellation metadata, retained-draw indices, checkpoint transition
+  counts, stuck-chain diagnostics, and extreme-scale automatic derivatives.
+* Correct scaled QR, LU, and LDL solves, matrix dimension overflow,
+  zero-coefficient BLAS operations, saturated logistic gradients, and Vulkan
+  transcendental limits across the applicable Java and native providers.
+
+## APIs added since 0.10.6
+
+* Scalar interval and log-interval probabilities, interval-censored
+  likelihoods, and conditional distributions.
+* Checked weighted chi-square upper tails and weighted ACAT for ordinary
+  and log p-values.
+* Box-truncated multivariate Gaussian densities and independent samples,
+  with log normalization and proposal acceptance diagnostics.
+
+## Performance and validation
+
+Matched Linux CPU measurements across three fresh JVMs per build found
+approximately 1,962× faster repeated categorical queries, 137× faster discrete
+FDR thresholds, 15.4× faster sparse Cholesky factorization, 13.9× faster
+Poisson-binomial sampling, and 1.82× faster RK45 integration. All five workloads
+produced matching checksums. These timings depend on the workload and hardware.
+The audit report records inputs, methodology, and raw results.
+
+The audit passed all 597 tests on both JDK 21 and JDK 25, with zero skips,
+failures, or errors, and validated 92 model scripts. A 153,600-value comparison
+against R produced the same 584 noncentral-beta CDF differences before and
+after the changes. Independent 80- and 120-digit calculations favored
+JDistlib on every flagged value, with maximum relative probability error
+below 1.6e-14.
+
+The clean v0.10.7 release build passed all 67 tasks and 597 tests, with
+zero skips, failures, or errors. All six release JARs report version 0.10.7,
+and their JDistlib classes use Java 8 bytecode.
+
+## Compatibility and downloads
+
+The corrected Fisher–Yates shuffle can produce a different permutation from
+the same seed. Empirical point masses now count observations equal to the
+query, so callers requiring a neighborhood should request an interval.
+
+Compiled classes target Java 8. The GitHub release includes
+`jdistlib-all-0.10.7.jar`, the stable `jdistlib-all.jar` alias, and
+`SHA256SUMS`. The source tag also supports native-free core and modular
+provider builds.
+
+[Audit report](https://github.com/robbyjo/JDistlib/blob/v0.10.7/docs/NUMERICAL_AUDIT_2026-12-03.md)
+and [raw Linux timings](https://github.com/robbyjo/JDistlib/blob/v0.10.7/benchmarks/audit/linux-workloads-2026-12-03.csv).
+
+## Previous release: JDistlib 0.10.6
 
 JDistlib 0.10.6 fixes bandwidth selection at small bin counts and complex
 tangent for large imaginary arguments, preserving the public API and Java 8

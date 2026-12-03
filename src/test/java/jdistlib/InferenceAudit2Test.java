@@ -58,6 +58,13 @@ public class InferenceAudit2Test {
 		for (int c = 0; c < base.length; c++) base[c] = new ChainResult(new double[64][1], new double[64], base[c].statistics(), null, null, ChainResult.Status.SUCCESS, Collections.<String>emptyList());
 		ParameterDiagnostics p = McmcDiagnostics.analyze(base).parameter("state[0]");
 		assertTrue(Double.isNaN(p.rHat())); assertTrue(Double.isNaN(p.bulkEffectiveSampleSize())); assertFalse(p.reliable());
+		assertFalse(InferenceHealth.assess(McmcDiagnostics.analyze(base)).healthy());
+	}
+	@Test public void foldingBinaryStatesDoesNotConcealSeparatedSuperchains() {
+		double[][] stuck = {{0, 0, 0, 0}, {0, 0, 0, 0}, {1, 1, 1, 1}, {1, 1, 1, 1}};
+		int[] ids = {0, 0, 1, 1};
+		assertEquals(Double.POSITIVE_INFINITY, McmcDiagnostics.nestedRHat(stuck, ids), 0);
+		assertEquals(Double.POSITIVE_INFINITY, McmcDiagnostics.nestedRankNormalizedRHat(stuck, ids), 0);
 	}
 	@Test public void generalizedParetoFitMatchesLooIncludingNegativeShape() {
 		for (String kind : new String[] {"smooth", "heavy", "bounded"}) {

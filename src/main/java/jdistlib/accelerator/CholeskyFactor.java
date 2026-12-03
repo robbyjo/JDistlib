@@ -9,7 +9,7 @@ public final class CholeskyFactor {
 
 	/** Creates a factor from a row-major lower-triangular matrix. */
 	public CholeskyFactor(int dimension, double[] lower) {
-		if (dimension < 1 || lower == null || lower.length != dimension * dimension)
+		if (dimension < 1 || lower == null || lower.length != (long) dimension * dimension)
 			throw new IllegalArgumentException("invalid Cholesky factor dimensions");
 		this.dimension = dimension;
 		this.lower = lower.clone();
@@ -47,7 +47,7 @@ public final class CholeskyFactor {
 
 	/** Solves {@code A*X=right} for a row-major matrix with the given column count. */
 	public double[] solve(double[] right, int columns) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("right side must have factor dimension rows");
 		double[] result = right.clone();
 		for (int column = 0; column < columns; column++) {

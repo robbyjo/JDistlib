@@ -108,8 +108,6 @@ public final class ModelRunnerCli {
             if (!validateOnly && output == null) throw new IllegalArgumentException("--output is required");
             if (chainCount < 1 || threads < 1) throw new IllegalArgumentException("--chains and --threads must be positive");
             SamplingOptions options = builder.build();
-            if ((long) options.warmupIterations() + (long) options.sampleIterations() * options.thinning() > Integer.MAX_VALUE)
-                throw new IllegalArgumentException("total iterations exceed the supported integer range");
             if (output != null) for (Path path : inputs)
                 if (output.toAbsolutePath().normalize().equals(path.toAbsolutePath().normalize())
                         || Files.exists(output) && Files.isSameFile(output, path))

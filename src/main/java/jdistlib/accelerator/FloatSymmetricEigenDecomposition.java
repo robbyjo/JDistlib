@@ -10,7 +10,7 @@ public final class FloatSymmetricEigenDecomposition {
 	public FloatSymmetricEigenDecomposition(int dimension, float[] eigenvalues,
 			float[] eigenvectors) {
 		if (dimension < 1 || eigenvalues == null || eigenvalues.length != dimension
-				|| eigenvectors == null || eigenvectors.length != dimension * dimension)
+				|| eigenvectors == null || eigenvectors.length != (long) dimension * dimension)
 			throw new IllegalArgumentException("invalid FP32 symmetric eigendecomposition dimensions");
 		this.dimension = dimension; this.eigenvalues = eigenvalues.clone();
 		this.eigenvectors = eigenvectors.clone();

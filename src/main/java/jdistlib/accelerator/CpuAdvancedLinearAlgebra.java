@@ -98,9 +98,17 @@ final class CpuAdvancedLinearAlgebra {
 		int order = side == MatrixSide.LEFT ? rows : columns;
 		checkMatrixRegion(order, order, matrix, matrixOffset, matrixLd);
 		checkMatrixRegion(rows, columns, right, rightOffset, rightLd);
+		if (alpha == 0.0) {
+			for (int row = 0; row < rows; row++) {
+				int start = rightOffset + row * rightLd;
+				java.util.Arrays.fill(right, start, start + columns, 0);
+			}
+			return;
+		}
+		double[] vector = new double[order];
 		if (side == MatrixSide.LEFT) {
 			for (int column = 0; column < columns; column++) {
-				double[] vector = new double[rows]; for (int row = 0; row < rows; row++)
+				for (int row = 0; row < rows; row++)
 					vector[row] = alpha * right[rightOffset + row * rightLd + column];
 				dtrsvRegion(triangle, transpose, diagonal, rows, matrix, matrixOffset, matrixLd, vector);
 				for (int row = 0; row < rows; row++) right[rightOffset + row * rightLd + column] = vector[row];
@@ -108,7 +116,7 @@ final class CpuAdvancedLinearAlgebra {
 		} else {
 			MatrixTranspose reversed = transpose == MatrixTranspose.NONE ? MatrixTranspose.TRANSPOSE : MatrixTranspose.NONE;
 			for (int row = 0; row < rows; row++) {
-				double[] vector = new double[columns]; for (int column = 0; column < columns; column++)
+				for (int column = 0; column < columns; column++)
 					vector[column] = alpha * right[rightOffset + row * rightLd + column];
 				dtrsvRegion(triangle, reversed, diagonal, columns, matrix, matrixOffset, matrixLd, vector);
 				for (int column = 0; column < columns; column++) right[rightOffset + row * rightLd + column] = vector[column];
@@ -183,7 +191,7 @@ final class CpuAdvancedLinearAlgebra {
 	static LuFactor dgetrf(double[] matrix, int dimension) {
 		checkMatrix(dimension, dimension, matrix); checkFinite(matrix); double[] lu = matrix.clone();
 		int[] permutation = identityPermutation(dimension); int sign = 1;
-		double scale = maximumAbsolute(lu), tolerance = Math.ulp(1.0) * Math.max(1.0, scale) * dimension;
+		double scale = maximumAbsolute(lu), tolerance = (Math.ulp(1.0) * dimension) * scale;
 		for (int k = 0; k < dimension; k++) {
 			int pivot = k; for (int row = k + 1; row < dimension; row++)
 				if (Math.abs(lu[row * dimension + k]) > Math.abs(lu[pivot * dimension + k])) pivot = row;
@@ -203,7 +211,7 @@ final class CpuAdvancedLinearAlgebra {
 		checkMatrix(dimension, dimension, matrix); checkFinite(matrix); checkSymmetric(matrix, dimension);
 		double[] work = matrix.clone(), lower = identity(dimension), diagonal = new double[matrix.length];
 		int[] permutation = identityPermutation(dimension), blocks = new int[dimension];
-		double tolerance = Math.ulp(1.0) * Math.max(1.0, maximumAbsolute(work)) * dimension;
+		double tolerance = (Math.ulp(1.0) * dimension) * maximumAbsolute(work);
 		for (int k = 0; k < dimension;) {
 			int pivot = k; for (int i = k + 1; i < dimension; i++)
 				if (Math.abs(work[i * dimension + i]) > Math.abs(work[pivot * dimension + pivot])) pivot = i;
@@ -231,16 +239,16 @@ final class CpuAdvancedLinearAlgebra {
 				if (second == k) second = first; else if (second == first) second = k;
 				symmetricSwap(work, lower, permutation, dimension, k + 1, second, k);
 				double a = work[k * dimension + k], b = work[(k + 1) * dimension + k];
-				double c = work[(k + 1) * dimension + k + 1], determinant = a * c - b * b;
-				if (!(Math.abs(determinant) > tolerance * tolerance))
+				double c = work[(k + 1) * dimension + k + 1];
+				SymmetricIndefiniteFactor.Block2x2 block = new SymmetricIndefiniteFactor.Block2x2(a, b, c);
+				if (!(Math.abs(block.determinant) > (tolerance / block.firstScale) * (tolerance / block.secondScale)))
 					throw new IllegalArgumentException("symmetric matrix has singular 2x2 pivot at " + (k + 1));
 				diagonal[k * dimension + k] = a; diagonal[k * dimension + k + 1] = b;
 				diagonal[(k + 1) * dimension + k] = b; diagonal[(k + 1) * dimension + k + 1] = c;
 				blocks[k] = 2; blocks[k + 1] = 0;
 				for (int i = k + 2; i < dimension; i++) {
-					double firstValue = work[i * dimension + k], secondValue = work[i * dimension + k + 1];
-					lower[i * dimension + k] = (firstValue * c - secondValue * b) / determinant;
-					lower[i * dimension + k + 1] = (secondValue * a - firstValue * b) / determinant;
+					block.solve(work[i * dimension + k], work[i * dimension + k + 1],
+							lower, i * dimension + k, i * dimension + k + 1);
 				}
 				for (int i = k + 2; i < dimension; i++) for (int j = k + 2; j <= i; j++) {
 					double li1 = lower[i * dimension + k], li2 = lower[i * dimension + k + 1];
@@ -349,15 +357,48 @@ final class CpuAdvancedLinearAlgebra {
 	static void sswap(int n,float[]x,int xo,int xs,float[]y,int yo,int ys){checkRegion(n,x,xo,xs);checkRegion(n,y,yo,ys);for(int i=0,xp=xo,yp=yo;i<n;i++,xp+=xs,yp+=ys){float v=x[xp];x[xp]=y[yp];y[yp]=v;}}
 	static float sasum(int n,float[]x,int o,int s){checkRegion(n,x,o,s);float v=0;for(int i=0,p=o;i<n;i++,p+=s)v+=Math.abs(x[p]);return v;}
 	static int isamax(int n,float[]x,int o,int s){checkRegion(n,x,o,s);if(n==0)return-1;int q=0,p=o;float m=Math.abs(x[p]);for(int i=1;i<n;i++){p+=s;if(Math.abs(x[p])>m){m=Math.abs(x[p]);q=i;}}return q;}
-	static void sgemv(MatrixTranspose t,int rows,int columns,float a,float[]m,int mo,int ld,float[]x,int xo,int xs,float b,float[]y,int yo,int ys){requireTranspose(t);checkMatrixRegion(rows,columns,m,mo,ld);int input=t==MatrixTranspose.NONE?columns:rows,output=t==MatrixTranspose.NONE?rows:columns;checkRegion(input,x,xo,xs);checkRegion(output,y,yo,ys);for(int row=0,yp=yo;row<output;row++,yp+=ys){float sum=0;for(int column=0,xp=xo;column<input;column++,xp+=xs)sum+=(t==MatrixTranspose.NONE?m[mo+row*ld+column]:m[mo+column*ld+row])*x[xp];y[yp]=a*sum+b*y[yp];}}
-	static void sgemm(MatrixTranspose ta,MatrixTranspose tb,int rows,int columns,int shared,float a,float[]left,int lo,int lld,float[]right,int ro,int rld,float b,float[]result,int zo,int zld){requireTranspose(ta);requireTranspose(tb);checkMatrixRegion(ta==MatrixTranspose.NONE?rows:shared,ta==MatrixTranspose.NONE?shared:rows,left,lo,lld);checkMatrixRegion(tb==MatrixTranspose.NONE?shared:columns,tb==MatrixTranspose.NONE?columns:shared,right,ro,rld);checkMatrixRegion(rows,columns,result,zo,zld);for(int row=0;row<rows;row++)for(int column=0;column<columns;column++){float sum=0;for(int k=0;k<shared;k++)sum+=(ta==MatrixTranspose.NONE?left[lo+row*lld+k]:left[lo+k*lld+row])*(tb==MatrixTranspose.NONE?right[ro+k*rld+column]:right[ro+column*rld+k]);int p=zo+row*zld+column;result[p]=a*sum+b*result[p];}}
-	static void ssyrk(MatrixTranspose t,int n,int shared,float a,float[]m,int mo,int mld,float b,float[]z,int zo,int zld){requireTranspose(t);checkMatrixRegion(t==MatrixTranspose.NONE?n:shared,t==MatrixTranspose.NONE?shared:n,m,mo,mld);checkMatrixRegion(n,n,z,zo,zld);for(int row=0;row<n;row++)for(int column=0;column<=row;column++){float sum=0;for(int k=0;k<shared;k++)sum+=(t==MatrixTranspose.NONE?m[mo+row*mld+k]:m[mo+k*mld+row])*(t==MatrixTranspose.NONE?m[mo+column*mld+k]:m[mo+k*mld+column]);float value=a*sum+b*z[zo+row*zld+column];z[zo+row*zld+column]=z[zo+column*zld+row]=value;}}
-	static void strsm(MatrixSide side,MatrixTriangle triangle,MatrixTranspose t,MatrixDiagonal d,int rows,int columns,float a,float[]m,int mo,int mld,float[]q,int qo,int qld){if(side==null||triangle==null||t==null||d==null)throw new IllegalArgumentException("FP32 triangular policies are required");int order=side==MatrixSide.LEFT?rows:columns;checkMatrixRegion(order,order,m,mo,mld);checkMatrixRegion(rows,columns,q,qo,qld);if(side==MatrixSide.LEFT){for(int column=0;column<columns;column++){float[]v=new float[rows];for(int row=0;row<rows;row++)v[row]=a*q[qo+row*qld+column];strsvRegion(triangle,t,d,rows,m,mo,mld,v);for(int row=0;row<rows;row++)q[qo+row*qld+column]=v[row];}}else{MatrixTranspose reversed=t==MatrixTranspose.NONE?MatrixTranspose.TRANSPOSE:MatrixTranspose.NONE;for(int row=0;row<rows;row++){float[]v=new float[columns];for(int column=0;column<columns;column++)v[column]=a*q[qo+row*qld+column];strsvRegion(triangle,reversed,d,columns,m,mo,mld,v);for(int column=0;column<columns;column++)q[qo+row*qld+column]=v[column];}}}
+	static void sgemv(MatrixTranspose t,int rows,int columns,float a,float[]m,int mo,int ld,float[]x,int xo,int xs,float b,float[]y,int yo,int ys){requireTranspose(t);checkMatrixRegion(rows,columns,m,mo,ld);int input=t==MatrixTranspose.NONE?columns:rows,output=t==MatrixTranspose.NONE?rows:columns;checkRegion(input,x,xo,xs);checkRegion(output,y,yo,ys);for(int row=0,yp=yo;row<output;row++,yp+=ys){float sum=0;for(int column=0,xp=xo;column<input;column++,xp+=xs)sum+=(t==MatrixTranspose.NONE?m[mo+row*ld+column]:m[mo+column*ld+row])*x[xp];y[yp]=(a == 0 ? 0 : a * sum) + (b == 0 ? 0 : b * y[yp]);}}
+	static void sgemm(MatrixTranspose ta,MatrixTranspose tb,int rows,int columns,int shared,float a,float[]left,int lo,int lld,float[]right,int ro,int rld,float b,float[]result,int zo,int zld){requireTranspose(ta);requireTranspose(tb);checkMatrixRegion(ta==MatrixTranspose.NONE?rows:shared,ta==MatrixTranspose.NONE?shared:rows,left,lo,lld);checkMatrixRegion(tb==MatrixTranspose.NONE?shared:columns,tb==MatrixTranspose.NONE?columns:shared,right,ro,rld);checkMatrixRegion(rows,columns,result,zo,zld);for(int row=0;row<rows;row++)for(int column=0;column<columns;column++){float sum=0;for(int k=0;k<shared;k++)sum+=(ta==MatrixTranspose.NONE?left[lo+row*lld+k]:left[lo+k*lld+row])*(tb==MatrixTranspose.NONE?right[ro+k*rld+column]:right[ro+column*rld+k]);int p=zo+row*zld+column;result[p]=(a == 0 ? 0 : a * sum) + (b == 0 ? 0 : b * result[p]);}}
+	static void ssyrk(MatrixTranspose t,int n,int shared,float a,float[]m,int mo,int mld,float b,float[]z,int zo,int zld){requireTranspose(t);checkMatrixRegion(t==MatrixTranspose.NONE?n:shared,t==MatrixTranspose.NONE?shared:n,m,mo,mld);checkMatrixRegion(n,n,z,zo,zld);for(int row=0;row<n;row++)for(int column=0;column<=row;column++){float sum=0;for(int k=0;k<shared;k++)sum+=(t==MatrixTranspose.NONE?m[mo+row*mld+k]:m[mo+k*mld+row])*(t==MatrixTranspose.NONE?m[mo+column*mld+k]:m[mo+k*mld+column]);float value=(a == 0 ? 0 : a * sum) + (b == 0 ? 0 : b * z[zo+row*zld+column]);z[zo+row*zld+column]=z[zo+column*zld+row]=value;}}
+	static void strsm(MatrixSide side, MatrixTriangle triangle, MatrixTranspose transpose,
+			MatrixDiagonal diagonal, int rows, int columns, float alpha, float[] matrix,
+			int matrixOffset, int matrixLd, float[] right, int rightOffset, int rightLd) {
+		if (side == null || triangle == null || transpose == null || diagonal == null)
+			throw new IllegalArgumentException("triangular policies are required");
+		int order = side == MatrixSide.LEFT ? rows : columns;
+		checkMatrixRegion(order, order, matrix, matrixOffset, matrixLd);
+		checkMatrixRegion(rows, columns, right, rightOffset, rightLd);
+		if (alpha == 0.0f) {
+			for (int row = 0; row < rows; row++) {
+				int start = rightOffset + row * rightLd;
+				java.util.Arrays.fill(right, start, start + columns, 0);
+			}
+			return;
+		}
+		float[] vector = new float[order];
+		if (side == MatrixSide.LEFT) {
+			for (int column = 0; column < columns; column++) {
+				for (int row = 0; row < rows; row++)
+					vector[row] = alpha * right[rightOffset + row * rightLd + column];
+				strsvRegion(triangle, transpose, diagonal, rows, matrix, matrixOffset, matrixLd, vector);
+				for (int row = 0; row < rows; row++) right[rightOffset + row * rightLd + column] = vector[row];
+			}
+		} else {
+			MatrixTranspose reversed = transpose == MatrixTranspose.NONE ? MatrixTranspose.TRANSPOSE : MatrixTranspose.NONE;
+			for (int row = 0; row < rows; row++) {
+				for (int column = 0; column < columns; column++)
+					vector[column] = alpha * right[rightOffset + row * rightLd + column];
+				strsvRegion(triangle, reversed, diagonal, columns, matrix, matrixOffset, matrixLd, vector);
+				for (int column = 0; column < columns; column++) right[rightOffset + row * rightLd + column] = vector[column];
+			}
+		}
+	}
+
 	static void sger(int rows,int columns,float a,float[]x,int xo,int xs,float[]y,int yo,int ys,float[]m){checkRegion(rows,x,xo,xs);checkRegion(columns,y,yo,ys);checkMatrix(rows,columns,m);for(int row=0,xp=xo;row<rows;row++,xp+=xs)for(int column=0,yp=yo;column<columns;column++,yp+=ys)m[row*columns+column]+=a*x[xp]*y[yp];}
 	static void ssyr(MatrixTriangle t,int n,float a,float[]x,int o,int s,float[]m){checkTriangle(t);checkRegion(n,x,o,s);checkMatrix(n,n,m);for(int row=0,rp=o;row<n;row++,rp+=s)for(int column=0,cp=o;column<=row;column++,cp+=s){int primary=t==MatrixTriangle.LOWER?row*n+column:column*n+row;float updated=m[primary]+a*x[rp]*x[cp];m[row*n+column]=m[column*n+row]=updated;}}
 	static void ssyr2(MatrixTriangle t,int n,float a,float[]x,int xo,int xs,float[]y,int yo,int ys,float[]m){checkTriangle(t);checkRegion(n,x,xo,xs);checkRegion(n,y,yo,ys);checkMatrix(n,n,m);for(int row=0,xp=xo,yp=yo;row<n;row++,xp+=xs,yp+=ys)for(int column=0,xq=xo,yq=yo;column<=row;column++,xq+=xs,yq+=ys){int primary=t==MatrixTriangle.LOWER?row*n+column:column*n+row;float updated=m[primary]+a*(x[xp]*y[yq]+y[yp]*x[xq]);m[row*n+column]=m[column*n+row]=updated;}}
-	static void ssymm(MatrixSide side,MatrixTriangle t,int rows,int columns,float a,float[]s,float[]q,float b,float[]z){if(side==null)throw new IllegalArgumentException("FP32 SYMM side is required");checkTriangle(t);int order=side==MatrixSide.LEFT?rows:columns;checkMatrix(order,order,s);checkMatrix(rows,columns,q);checkMatrix(rows,columns,z);for(int row=0;row<rows;row++)for(int column=0;column<columns;column++){float sum=0;if(side==MatrixSide.LEFT)for(int k=0;k<rows;k++)sum+=symmetric(s,order,t,row,k)*q[k*columns+column];else for(int k=0;k<columns;k++)sum+=q[row*columns+k]*symmetric(s,order,t,k,column);int p=row*columns+column;z[p]=a*sum+b*z[p];}}
-	static void ssyr2k(MatrixTriangle triangle,MatrixTranspose t,int n,int shared,float a,float[]left,float[]right,float b,float[]z){checkTriangle(triangle);requireTranspose(t);int rows=t==MatrixTranspose.NONE?n:shared,columns=t==MatrixTranspose.NONE?shared:n;checkMatrix(rows,columns,left);checkMatrix(rows,columns,right);checkMatrix(n,n,z);for(int row=0;row<n;row++)for(int column=0;column<=row;column++){float sum=0;for(int k=0;k<shared;k++){float ar=t==MatrixTranspose.NONE?left[row*shared+k]:left[k*n+row],ac=t==MatrixTranspose.NONE?left[column*shared+k]:left[k*n+column],br=t==MatrixTranspose.NONE?right[row*shared+k]:right[k*n+row],bc=t==MatrixTranspose.NONE?right[column*shared+k]:right[k*n+column];sum+=ar*bc+br*ac;}int primary=triangle==MatrixTriangle.LOWER?row*n+column:column*n+row;float value=a*sum+b*z[primary];z[row*n+column]=z[column*n+row]=value;}}
+	static void ssymm(MatrixSide side,MatrixTriangle t,int rows,int columns,float a,float[]s,float[]q,float b,float[]z){if(side==null)throw new IllegalArgumentException("FP32 SYMM side is required");checkTriangle(t);int order=side==MatrixSide.LEFT?rows:columns;checkMatrix(order,order,s);checkMatrix(rows,columns,q);checkMatrix(rows,columns,z);for(int row=0;row<rows;row++)for(int column=0;column<columns;column++){float sum=0;if(side==MatrixSide.LEFT)for(int k=0;k<rows;k++)sum+=symmetric(s,order,t,row,k)*q[k*columns+column];else for(int k=0;k<columns;k++)sum+=q[row*columns+k]*symmetric(s,order,t,k,column);int p=row*columns+column;z[p]=(a == 0 ? 0 : a * sum) + (b == 0 ? 0 : b * z[p]);}}
+	static void ssyr2k(MatrixTriangle triangle,MatrixTranspose t,int n,int shared,float a,float[]left,float[]right,float b,float[]z){checkTriangle(triangle);requireTranspose(t);int rows=t==MatrixTranspose.NONE?n:shared,columns=t==MatrixTranspose.NONE?shared:n;checkMatrix(rows,columns,left);checkMatrix(rows,columns,right);checkMatrix(n,n,z);for(int row=0;row<n;row++)for(int column=0;column<=row;column++){float sum=0;for(int k=0;k<shared;k++){float ar=t==MatrixTranspose.NONE?left[row*shared+k]:left[k*n+row],ac=t==MatrixTranspose.NONE?left[column*shared+k]:left[k*n+column],br=t==MatrixTranspose.NONE?right[row*shared+k]:right[k*n+row],bc=t==MatrixTranspose.NONE?right[column*shared+k]:right[k*n+column];sum+=ar*bc+br*ac;}int primary=triangle==MatrixTriangle.LOWER?row*n+column:column*n+row;float value=(a == 0 ? 0 : a * sum) + (b == 0 ? 0 : b * z[primary]);z[row*n+column]=z[column*n+row]=value;}}
 	static FloatLuFactor sgetrf(float[] matrix,int n){double[]source=toDouble(matrix);LuFactor f=dgetrf(source,n);double[]p=f.packed();float[]packed=new float[p.length];copyToFloat(p,packed);return new FloatLuFactor(n,packed,f.permutation(),rawPermutationSign(f.permutation()));}
 	static FloatSymmetricIndefiniteFactor ssytrf(float[]matrix,int n){SymmetricIndefiniteFactor f=dsytrf(toDouble(matrix),n);float[]l=new float[n*n],d=new float[n*n];copyToFloat(f.lower(),l);copyToFloat(f.diagonalBlocks(),d);return new FloatSymmetricIndefiniteFactor(n,l,d,f.permutation(),f.blockSizes());}
 	static FloatSymmetricEigenDecomposition ssygvd(float[]matrix,float[]metric,int n){SymmetricEigenDecomposition f=dsygvd(toDouble(matrix),toDouble(metric),n);float[]v=new float[n],q=new float[n*n];copyToFloat(f.eigenvalues(),v);copyToFloat(f.eigenvectors(),q);return new FloatSymmetricEigenDecomposition(n,v,q);}
@@ -371,14 +412,14 @@ final class CpuAdvancedLinearAlgebra {
 	private static void copyToFloat(double[]source,float[]target){for(int i=0;i<source.length;i++)target[i]=(float)source[i];}
 	private static void checkRegion(int count,double[]v,int o,int s){if(count<0||v==null||o<0||s<1||(count>0&&(long)o+(long)(count-1)*s>=v.length))throw new IllegalArgumentException("invalid strided vector region");}
 	private static void checkRegion(int count,float[]v,int o,int s){if(count<0||v==null||o<0||s<1||(count>0&&(long)o+(long)(count-1)*s>=v.length))throw new IllegalArgumentException("invalid FP32 strided vector region");}
-	private static void checkMatrix(int rows,int columns,double[]m){if(rows<1||columns<1||m==null||m.length!=rows*columns)throw new IllegalArgumentException("invalid matrix dimensions");}
-	private static void checkMatrix(int rows,int columns,float[]m){if(rows<1||columns<1||m==null||m.length!=rows*columns)throw new IllegalArgumentException("invalid FP32 matrix dimensions");}
+	private static void checkMatrix(int rows,int columns,double[]m){if(rows<1||columns<1||m==null||m.length!=(long) rows*columns)throw new IllegalArgumentException("invalid matrix dimensions");}
+	private static void checkMatrix(int rows,int columns,float[]m){if(rows<1||columns<1||m==null||m.length!=(long) rows*columns)throw new IllegalArgumentException("invalid FP32 matrix dimensions");}
 	private static void checkMatrixRegion(int rows,int columns,double[]m,int o,int ld){if(rows<1||columns<1||m==null||o<0||ld<columns||(long)o+(long)(rows-1)*ld+columns>m.length)throw new IllegalArgumentException("invalid row-major matrix region");}
 	private static void checkMatrixRegion(int rows,int columns,float[]m,int o,int ld){if(rows<1||columns<1||m==null||o<0||ld<columns||(long)o+(long)(rows-1)*ld+columns>m.length)throw new IllegalArgumentException("invalid FP32 row-major matrix region");}
 	private static void checkTriangle(MatrixTriangle t){if(t==null)throw new IllegalArgumentException("matrix triangle is required");}
 	private static void requireTranspose(MatrixTranspose t){if(t==null)throw new IllegalArgumentException("matrix transpose policy is required");}
 	private static void checkFinite(double[]v){for(double x:v)if(!Double.isFinite(x))throw new IllegalArgumentException("matrix must be finite");}
-	private static void checkSymmetric(double[]m,int n){double scale=Math.max(1.0,maximumAbsolute(m)),tol=64*Math.ulp(1.0)*scale;for(int i=0;i<n;i++)for(int j=i+1;j<n;j++)if(Math.abs(m[i*n+j]-m[j*n+i])>tol)throw new IllegalArgumentException("matrix must be symmetric");}
+	private static void checkSymmetric(double[]m,int n){double scale=maximumAbsolute(m),tol=64*Math.ulp(1.0)*scale;for(int i=0;i<n;i++)for(int j=i+1;j<n;j++)if(Math.abs(m[i*n+j]-m[j*n+i])>tol)throw new IllegalArgumentException("matrix must be symmetric");}
 	private static double maximumAbsolute(double[]v){double m=0;for(double x:v)m=Math.max(m,Math.abs(x));return m;}
 	private static int[] identityPermutation(int n){int[]p=new int[n];for(int i=0;i<n;i++)p[i]=i;return p;}
 	private static double[] identity(int n){double[]v=new double[n*n];for(int i=0;i<n;i++)v[i*n+i]=1;return v;}

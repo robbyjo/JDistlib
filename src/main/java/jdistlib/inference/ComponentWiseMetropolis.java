@@ -29,7 +29,7 @@ public final class ComponentWiseMetropolis implements Sampler {
 				+ options.sampleIterations() * options.thinning();
 		for (int iteration = 0; iteration < total; iteration++) {
 			if (options.cancelled()) return output.result(state, value, completed,
-					random, warmup(options, logSteps, acceptanceSum), ChainResult.Status.CANCELLED);
+					random, warmup(options, completed, logSteps, acceptanceSum), ChainResult.Status.CANCELLED);
 			double sweepProbability = 0.0;
 			boolean anyAccepted = false;
 			for (int coordinate = 0; coordinate < state.length; coordinate++) {
@@ -50,13 +50,15 @@ public final class ComponentWiseMetropolis implements Sampler {
 			}
 			sweepProbability /= state.length;
 			completed++;
+			IterationStats stats = new IterationStats(anyAccepted, sweepProbability,
+					geometricMean(logSteps), -value, Double.NaN, false, 0, 0);
 			if (iteration < options.warmupIterations()) acceptanceSum += sweepProbability;
 			else if ((iteration - options.warmupIterations() + 1) % options.thinning() == 0)
-				output.add(state, value, new IterationStats(anyAccepted, sweepProbability,
-						geometricMean(logSteps), -value, Double.NaN, false, 0, 0));
+				output.retain(options, state, value, stats);
+			options.progress(completed, total, iteration < options.warmupIterations(), stats);
 		}
 		return output.result(state, value, completed, random,
-				warmup(options, logSteps, acceptanceSum), ChainResult.Status.SUCCESS);
+				warmup(options, completed, logSteps, acceptanceSum), ChainResult.Status.SUCCESS);
 	}
 
 	private static double geometricMean(double[] logValues) {
@@ -64,10 +66,11 @@ public final class ComponentWiseMetropolis implements Sampler {
 		for (double value : logValues) sum += value;
 		return Math.exp(sum / logValues.length);
 	}
-	private static WarmupResult warmup(SamplingOptions options, double[] logSteps,
+	private static WarmupResult warmup(SamplingOptions options, int completed, double[] logSteps,
 			double acceptanceSum) {
-		return new WarmupResult(options.warmupIterations(), options.stepSize(),
-				geometricMean(logSteps), null, options.warmupIterations() == 0
-				? Double.NaN : acceptanceSum / options.warmupIterations());
+		int warmupCompleted = Math.min(completed, options.warmupIterations());
+		return new WarmupResult(warmupCompleted, options.stepSize(),
+				geometricMean(logSteps), null, warmupCompleted == 0
+				? Double.NaN : acceptanceSum / warmupCompleted);
 	}
 }

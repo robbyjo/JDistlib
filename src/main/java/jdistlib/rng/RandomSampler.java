@@ -131,8 +131,7 @@ public class RandomSampler {
  * @param randomGenerator a random number generator. Set this parameter to <tt>null</tt> to use the default random number generator.
  */
 public RandomSampler(long n, long N, long low, RandomEngine randomGenerator) {
-	if (n<0) throw new IllegalArgumentException("n must be >= 0");
-	if (n>N) throw new IllegalArgumentException("n must by <= N");
+	validatePopulation(n, N, low);
 	this.my_n=n;
 	this.my_N=N;
 	this.my_low=low;
@@ -296,18 +295,39 @@ protected static void rejectMethodD(long n, long N, int count, long low, long[] 
  * @param randomGenerator a random number generator. Set this parameter to <tt>null</tt> to use the default random number generator.
  */
 public static void sample(long n, long N, int count, long low, long[] values, int fromIndex, RandomEngine randomGenerator) {
-	if (n<=0 || count<=0) return;
-	if (count>n) throw new IllegalArgumentException("count must not be greater than n");
-	if (randomGenerator==null) randomGenerator = new MersenneTwister();
+	validatePopulation(n, N, low);
+	if (count < 0 || count > n) throw new IllegalArgumentException("count must be in [0,n]");
+	if (count == 0) return;
+	if (fromIndex < 0 || fromIndex > values.length - count)
+		throw new IndexOutOfBoundsException("sample does not fit in the destination");
 
-	if (count==N) { // rare case treated quickly
+	if (n==N) { // The next block of a full-population sample is deterministic.
 		long val = low;
 		int limit= fromIndex+count;
 		for (int i=fromIndex; i<limit; ) values[i++] = val++;
 		return;
 	} 
 
-	if (n<N*0.95) { // || Math.min(count,N-n)>maxTmpMemoryAllowed) {
+	if (randomGenerator==null) randomGenerator = new MersenneTwister();
+	if (N > (1L << 53) && n == 1) {
+		values[fromIndex] = low + randomGenerator.nextLong(N);
+		return;
+	}
+	// For very large dense populations double counters cannot distinguish
+	// successive records. Test membership using the exact remaining counts.
+	if (N > (1L << 53) && n >= N / 16) {
+		while (count > 0) {
+			if (randomGenerator.nextLong(N) < n) {
+				values[fromIndex++] = low;
+				n--;
+				count--;
+			}
+			low++;
+			N--;
+		}
+		return;
+	}
+	if (n<N*0.95) {
 		sampleMethodD(n,N,count,low,values,fromIndex,randomGenerator);
 	}  
 	else { // More than 95% of all numbers shall be sampled.	
@@ -315,6 +335,11 @@ public static void sample(long n, long N, int count, long low, long[] values, in
 	}
 	
 	
+}
+private static void validatePopulation(long n, long N, long low) {
+	if (n < 0 || n > N) throw new IllegalArgumentException("sample size must be in [0,N]");
+	if (N > 0 && low > Long.MAX_VALUE - (N - 1))
+		throw new IllegalArgumentException("population exceeds the long range");
 }
 /**
  * Computes a sorted random set of <tt>count</tt> elements from the interval <tt>[low,low+N-1]</tt>.
@@ -383,18 +408,15 @@ protected static void sampleMethodA(long n, long N, int count, long low, long[] 
  */
 protected static void sampleMethodD(long n, long N, int count, long low, long[] values, int fromIndex, RandomEngine randomGenerator) {
 	double nreal, Nreal, ninv, nmin1inv, U, X, Vprime, y1, y2, top, bottom, negSreal, qu1real;
-	long qu1, threshold, t, limit;
+	long qu1, t, limit;
 	long S;
 	long chosen = -1+low;
 	
-	long negalphainv = -13;  //tuning paramter, determines when to switch from method D to method A. Dependent on programming language, platform, etc.
-
 	nreal = n; ninv = 1.0/nreal; Nreal = N;
 	Vprime = Math.exp(Math.log(randomGenerator.nextDouble())*ninv);
 	qu1 = -n + 1 + N; qu1real = -nreal + 1.0 + Nreal;
-	threshold = -negalphainv * n;
 	
-	while (n>1 && count>0 && threshold<N) {
+	while (n>1 && count>0 && n <= (N - 1) / 13) {
 		nmin1inv = 1.0/(-1.0 + nreal);
 		for (;;) {
 			for (;;) { // step D2: generate U and X
@@ -446,7 +468,6 @@ protected static void sampleMethodD(long n, long N, int count, long low, long[] 
 		N -= S+1; Nreal=negSreal+(-1.0+Nreal);
 		n--; nreal--; ninv = nmin1inv;
 		qu1 = -S+qu1; qu1real = negSreal+qu1real;
-		threshold += negalphainv;
 	} //end while
 
 
@@ -456,7 +477,7 @@ protected static void sampleMethodD(long n, long N, int count, long low, long[] 
 		}
 		else {
 			//special case n==1
-			S = (long) (N*Vprime);
+			S = Math.min(N - 1, (long) (N*Vprime));
 			chosen += S+1;
 			values[fromIndex++] = chosen;
 		}

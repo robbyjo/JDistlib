@@ -168,6 +168,8 @@ public final class SamplingOptions {
 		public Builder nutsBackend(ComputeNuts value) { nutsBackend = value; return this; }
 
 		public SamplingOptions build() {
+			if ((long) warmupIterations + (long) sampleIterations * thinning > Integer.MAX_VALUE)
+				throw new IllegalArgumentException("total iterations exceed the supported integer range");
 			if (warmupIterations < 0 || sampleIterations < 1 || thinning < 1
 					|| !(stepSize > 0.0) || !Double.isFinite(stepSize)
 					|| !(targetAcceptance > 0.0 && targetAcceptance < 1.0)

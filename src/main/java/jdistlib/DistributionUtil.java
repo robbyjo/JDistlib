@@ -22,7 +22,7 @@ final class DistributionUtil {
 	private DistributionUtil() {}
 
 	static boolean invalidProbability(double p, boolean logP) {
-		return logP ? p > 0.0 : p < 0.0 || p > 1.0;
+		return Double.isNaN(p) || (logP ? p > 0.0 : p < 0.0 || p > 1.0);
 	}
 
 	static double boundary(boolean upper, boolean lowerTail, boolean logP) {
@@ -79,7 +79,7 @@ final class DistributionUtil {
 
 		double low = minimum;
 		if (quantileCondition(low, p, lowerTail, logP, cumulative)) return low;
-		double high = Math.max(low + 1.0, 1.0);
+		double high = Math.min(maximum, Math.max(low + 1.0, 1.0));
 		while (high < maximum
 				&& !quantileCondition(high, p, lowerTail, logP, cumulative)) {
 			low = high;
@@ -88,6 +88,7 @@ final class DistributionUtil {
 		if (high == Double.POSITIVE_INFINITY) return high;
 		while (high - low > 1.0) {
 			double middle = Math.floor(low + (high - low) / 2.0);
+			if (middle == low || middle == high) break;
 			if (quantileCondition(middle, p, lowerTail, logP, cumulative)) {
 				high = middle;
 			} else {

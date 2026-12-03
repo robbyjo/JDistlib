@@ -1554,21 +1554,22 @@ public class TestDPQR {
 				System.err.println(String.format("Precision loss: T.quantile(T.cumulative(-20, 1.02, true, true), 1.02, true, true) == %3.18g != -20", val));
 				success = false;
 			}
-			x = vpow(-2, colon(-10., -600));
+			// R's -2^-(10:600) negates the powers, keeping every log probability negative.
+			x = vmin(vpow(2, colon(-10., -600)));
 			t = new T(1.1);
 			if (!allGt(diff(vlog(t.quantile(x, true, true))), 0.6)) {
-				System.err.println("Precision loss: diff(T.quantile(x, 1.1, true, true)) <= 0.6");
+				System.err.println("Precision loss: diff(log(T.quantile(x, 1.1, true, true))) <= 0.6");
 				success = false;
 			}
-			x = vpow(-2, colon(-20., -600));
+			x = vmin(vpow(2, colon(-20., -600)));
 			t = new T(1);
-			if (mean(vabs(vmin(diff(t.quantile(x, true, true)), log(2)))) >= 1e-8) {
-				System.err.println("Precision loss: diff(T.quantile(x, 1, true, true)) != log(2)");
+			if (!(mean(vabs(vmin(diff(vlog(t.quantile(x, true, true))), log(2)))) < 1e-8)) {
+				System.err.println("Precision loss: diff(log(T.quantile(x, 1, true, true))) != log(2)");
 				success = false;
 			}
 			t = new T(2);
-			if (mean(vabs(vmin(diff(t.quantile(x, true, true)), log(sqrt(2))))) >= 1e-8) {
-				System.err.println("Precision loss: diff(T.quantile(x, 2, true, true)) != log(sqrt(2))");
+			if (!(mean(vabs(vmin(diff(vlog(t.quantile(x, true, true))), log(sqrt(2))))) < 1e-8)) {
+				System.err.println("Precision loss: diff(log(T.quantile(x, 2, true, true))) != log(sqrt(2))");
 				success = false;
 			}
 			System.out.println("## Case, where log.p=TRUE was fine, but log.p=FALSE (default) gave NaN:");

@@ -14,6 +14,21 @@ import org.junit.Test;
 import jdistlib.Poisson;
 
 public class VectorMathTest {
+    @Test public void finitePredicatesAndProductsRespectIeeeValues() {
+        double[] nan = {Double.NaN};
+        assertFalse(VectorMath.allFinite(nan));
+        assertFalse(VectorMath.allLt(nan, 0));
+        assertFalse(VectorMath.allGt(nan, 0));
+        org.junit.Assert.assertEquals(-24, VectorMath.prod(new double[]{-2,-3,-4}), 0);
+        org.junit.Assert.assertEquals(Double.MAX_VALUE, VectorMath.prod(
+                new double[]{Double.MAX_VALUE, 2, .5}), 0);
+        org.junit.Assert.assertEquals(Double.MIN_VALUE, VectorMath.prod(
+                new double[]{Double.MIN_VALUE, .5, 2}), 0);
+        assertTrue(Double.isNaN(VectorMath.prod(new double[]{0, Double.POSITIVE_INFINITY})));
+        org.junit.Assert.assertEquals(1, VectorMath.geom_sd(new double[]{1e300,1e300,1e300}), 0);
+        org.junit.Assert.assertEquals(0, VectorMath.diff(new double[]{1}, 2, 1).length);
+        for (double x : VectorMath.summary(new double[0])) assertTrue(Double.isNaN(x));
+    }
     @Test
     public void scaledEqualityIsSymmetricForNegativeValues() {
         assertTrue(VectorMath.isEqualScaled(-1.0e100, -1.0e100 * (1 + 1e-14), 2e-14));

@@ -8,6 +8,22 @@ import jdistlib.generic.GenericDistribution;
 import jdistlib.rng.MersenneTwister;
 
 public class ScalarRemainingAuditTest {
+    @Test public void representableExtremeQuantilesRoundTripBelowProbabilityUnderflow() {
+        GenericDistribution[] laws = {new Gumbel(0,1), new GEV(0,1,.1),
+                new Fretchet(0,1,2), new Extreme(new Normal(0,1),7,true),
+                new Order(new Normal(0,1),7,1,true), new Order(new Normal(0,1),1,1,true)};
+        for (GenericDistribution law : laws) {
+            double x = law.quantile(-1000, false, true);
+            assertTrue(law.getClass().getSimpleName(), Double.isFinite(x));
+            assertEquals(-1000, law.cumulative(x, false, true), 2e-12);
+        }
+        Rayleigh rayleigh = new Rayleigh(3);
+        assertEquals(-1000, rayleigh.cumulative(rayleigh.quantile(-1000,true,true),true,true), 2e-12);
+        assertEquals(3 * Math.sqrt(2.0) * 1e154, rayleigh.quantile(-1e308,false,true), 1e140);
+        Order median = new Order(new Normal(0,1),3,2,true);
+        for (boolean lower : new boolean[] {true,false})
+            assertEquals(-2000, median.cumulative(median.quantile(-2000,lower,true),lower,true), 4e-12);
+    }
     @Test public void betaBinomialUniformMixtureAndRandomAreCorrect() {
         BetaBinomial d=new BetaBinomial(.5,.5,20);
         for(int i=0;i<=20;i++) {

@@ -35,13 +35,20 @@ public class Extreme extends GenericDistribution {
     }
     public static final double cumulative(double x, GenericDistribution dist, int mlen, boolean largest, boolean lower, boolean logP) {
         if (mlen <= 0) return Double.NaN;
-        return TailMath.probability(mlen * dist.cumulative(x, largest, true), largest == lower, logP);
+        double logTail = mlen * dist.cumulative(x, largest, true);
+        if (largest != lower && logTail > -Double.MIN_NORMAL) {
+            double logOther = log(mlen) + dist.cumulative(x, !largest, true);
+            return logP ? logOther : exp(logOther);
+        }
+        return TailMath.probability(logTail, largest == lower, logP);
     }
     public static final double quantile(double p, GenericDistribution dist, int mlen, boolean largest, boolean lower) {
         return quantile(p, dist, mlen, largest, lower, false);
     }
     public static final double quantile(double p, GenericDistribution dist, int mlen, boolean largest, boolean lower, boolean logP) {
         if (mlen <= 0) return Double.NaN;
+        double logOther = TailMath.logLower(p, lower != largest, logP);
+        if (logOther < -36.0) return dist.quantile(logOther - log(mlen), !largest, true);
         double lp = TailMath.logLower(p, largest == lower, logP) / mlen;
         return dist.quantile(lp, largest, true);
     }

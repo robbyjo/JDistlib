@@ -36,12 +36,22 @@ public final class EmpiricalDistribution extends GenericDistribution
 	}
 
 	@Override public double quantile(double probability, boolean lowerTail, boolean logP) {
-		if (logP) probability = Math.exp(probability);
-		if (!lowerTail) probability = 1.0 - probability;
-		if (probability < 0.0 || probability > 1.0 || Double.isNaN(probability)) return Double.NaN;
-		if (probability == 0.0) return sorted[0];
-		int index = Math.max(0, (int) Math.ceil(probability * sorted.length) - 1);
-		return sorted[Math.min(index, sorted.length - 1)];
+		if (Double.isNaN(probability) || (logP ? probability > 0.0 : probability < 0.0 || probability > 1.0))
+			return Double.NaN;
+		double p = logP ? Math.exp(probability) : probability;
+		if (!lowerTail) p = logP ? -Math.expm1(probability) : 1.0 - p;
+		int i = Math.max(0, (int) Math.ceil(p * sorted.length) - 1);
+		// Multiplying a rounded rank fraction by n can round above its integer rank.
+		while (i > 0 && reaches(i - 1, probability, lowerTail, logP)) i--;
+		while (i < sorted.length - 1 && !reaches(i, probability, lowerTail, logP)) i++;
+		return sorted[i];
+	}
+
+	private boolean reaches(int index, double probability, boolean lowerTail, boolean logP) {
+		int count = lowerTail ? index + 1 : sorted.length - index - 1;
+		double tail = count / (double) sorted.length;
+		if (logP) tail = Math.log(tail);
+		return lowerTail ? tail >= probability : tail <= probability;
 	}
 
 	@Override public double random() {

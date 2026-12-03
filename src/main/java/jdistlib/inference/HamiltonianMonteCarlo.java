@@ -100,10 +100,11 @@ public final class HamiltonianMonteCarlo implements Sampler {
 			SamplingOptions options, double initialStep, double finalStep,
 			HamiltonianSupport.MassMatrix mass, double acceptanceSum,
 			ChainResult.Status status) {
+		int warmupCompleted = Math.min(completed, options.warmupIterations());
 		WarmupResult warmup = WarmupResult.withInverseMassMatrix(
-				options.warmupIterations(), initialStep,
-				finalStep, mass.inverseMatrix(), options.warmupIterations() == 0
-				? Double.NaN : acceptanceSum / options.warmupIterations());
+				warmupCompleted, initialStep,
+				finalStep, mass.inverseMatrix(), warmupCompleted == 0
+				? Double.NaN : acceptanceSum / warmupCompleted);
 		return output.result(state.q, state.logDensity, completed, random, warmup, status);
 	}
 }

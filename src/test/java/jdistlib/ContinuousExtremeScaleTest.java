@@ -8,6 +8,21 @@ import org.junit.Test;
 
 /** Independent analytic identities: several of these also expose R 4.6.1 bugs. */
 public class ContinuousExtremeScaleTest {
+	@Test
+	public void uniformInterpolatesAndNormalizesAcrossTheFiniteRange() {
+		double m = Double.MAX_VALUE;
+		Uniform wide = new Uniform(-m, m);
+		assertEquals(.5 / m, wide.density(0, false), 0);
+		assertEquals(-log(m) - log(2), wide.density(0, true), 0);
+		assertEquals(.5, wide.cumulative(0), 0);
+		assertEquals(-.5 * m, wide.quantile(.25), 0);
+		assertEquals(-m, wide.quantile(0), 0);
+		assertEquals(m, wide.quantile(1), 0);
+		assertTrue(Double.isFinite(wide.random()));
+		assertEquals(-1e-100, Uniform.quantile(1e-100, -1, 0, false, false), 0);
+		double q = Uniform.quantile(-1000, 0, m, true, true);
+		assertEquals(-1000, Uniform.cumulative(q, 0, m, true, true), 2e-13);
+	}
 	private static void relative(double expected, double actual) {
 		assertTrue("expected a positive finite reference", expected > 0 && Double.isFinite(expected));
 		assertEquals(expected, actual, expected * 3e-13);

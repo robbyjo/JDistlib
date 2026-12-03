@@ -11,17 +11,22 @@ public final class MultivariateLogNormal {
 
 	public static double density(double[] x, double[] meanLog,
 			double[][] covarianceLog, boolean giveLog) {
-		if (x == null) return Double.NaN;
+		MultivariateDistributionUtil.Factor factor = MultivariateDistributionUtil.factor(meanLog, covarianceLog);
+		if (factor == null || x == null || x.length != meanLog.length) return Double.NaN;
 		double[] logged = new double[x.length];
 		double jacobian = 0.0;
+		boolean outside = false;
 		for (int i = 0; i < x.length; i++) {
-			if (!(x[i] > 0.0) || !Double.isFinite(x[i]))
-				return giveLog ? Double.NEGATIVE_INFINITY : 0.0;
+			if (Double.isNaN(x[i])) return Double.NaN;
+			if (x[i] <= 0.0 || !Double.isFinite(x[i])) {
+				outside = true;
+				continue;
+			}
 			logged[i] = Math.log(x[i]);
 			jacobian += logged[i];
 		}
-		double logDensity = MultivariateNormal.density(logged, meanLog,
-				covarianceLog, true) - jacobian;
+		if (outside) return giveLog ? Double.NEGATIVE_INFINITY : 0.0;
+		double logDensity = MultivariateNormal.logDensity(logged, meanLog, factor) - jacobian;
 		return giveLog ? logDensity : Math.exp(logDensity);
 	}
 
@@ -35,9 +40,11 @@ public final class MultivariateLogNormal {
 
 	public static double[][] random(int n, double[] meanLog,
 			double[][] covarianceLog, RandomEngine random) {
-		if (n < 0) return null;
-		double[][] result = new double[n][];
-		for (int i = 0; i < n; i++) result[i] = random(meanLog, covarianceLog, random);
+		double[][] result = MultivariateNormal.random(n, meanLog, covarianceLog, random);
+		if (result == null) return null;
+		for (double[] row : result) {
+			if (row != null) for (int j = 0; j < row.length; j++) row[j] = Math.exp(row[j]);
+		}
 		return result;
 	}
 

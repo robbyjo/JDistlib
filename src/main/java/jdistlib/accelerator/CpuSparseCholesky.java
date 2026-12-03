@@ -1,13 +1,12 @@
 /* Copyright (C) 2026 Roby Joehanes; GPL-2.0-or-later */
 package jdistlib.accelerator;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import jdistlib.accelerator.SparseCholeskyPlan.Symbolic;
 import jdistlib.matrix.CsrMatrix;
 import jdistlib.matrix.FloatCsrMatrix;
 
@@ -19,7 +18,7 @@ final class CpuSparseCholesky {
 			SparseOrdering ordering) {
 		check(matrix, triangle, ordering); int n = matrix.rows();
 		Map<Integer, Double>[] input = doubleTriangle(matrix, triangle);
-		Symbolic symbolic = symbolic(n, graph(input, n), ordering);
+		Symbolic symbolic = SparseCholeskyPlan.symbolic(graph(input, n), ordering);
 		return doubleFactor(input, symbolic, n);
 	}
 
@@ -27,7 +26,7 @@ final class CpuSparseCholesky {
 			SparseOrdering ordering) {
 		check(matrix, triangle, ordering); int n = matrix.rows();
 		Map<Integer, Double>[] input = doubleTriangle(matrix, triangle);
-		Symbolic symbolic = symbolic(n, graph(input, n), ordering);
+		Symbolic symbolic = SparseCholeskyPlan.symbolic(graph(input, n), ordering);
 		return new DoublePrepared(n, triangle, structure(input, n), symbolic,
 				doubleFactor(input, symbolic, n));
 	}
@@ -52,7 +51,7 @@ final class CpuSparseCholesky {
 			SparseOrdering ordering) {
 		check(matrix, triangle, ordering); int n = matrix.rows();
 		Map<Integer, Float>[] input = floatTriangle(matrix, triangle);
-		Symbolic symbolic = symbolic(n, graphFloat(input, n), ordering);
+		Symbolic symbolic = SparseCholeskyPlan.symbolic(graphFloat(input, n), ordering);
 		return floatFactor(input, symbolic, n);
 	}
 
@@ -60,7 +59,7 @@ final class CpuSparseCholesky {
 			MatrixTriangle triangle, SparseOrdering ordering) {
 		check(matrix, triangle, ordering); int n = matrix.rows();
 		Map<Integer, Float>[] input = floatTriangle(matrix, triangle);
-		Symbolic symbolic = symbolic(n, graphFloat(input, n), ordering);
+		Symbolic symbolic = SparseCholeskyPlan.symbolic(graphFloat(input, n), ordering);
 		return new FloatPrepared(n, triangle, structureFloat(input, n), symbolic,
 				floatFactor(input, symbolic, n));
 	}
@@ -158,45 +157,6 @@ final class CpuSparseCholesky {
 			result[row].add(entry.getKey()); result[entry.getKey()].add(row);
 		}
 		return result;
-	}
-
-	@SuppressWarnings("unchecked")
-	private static Symbolic symbolic(int n, Set<Integer>[] graph, SparseOrdering ordering) {
-		boolean[] active = new boolean[n]; for (int i = 0; i < n; i++) active[i] = true;
-		int[] permutation = new int[n];
-		List<Integer>[] columnRows = (List<Integer>[]) new List<?>[n];
-		for (int step = 0; step < n; step++) {
-			int selected = ordering == SparseOrdering.NATURAL ? step : minimumDegree(graph, active);
-			permutation[step] = selected; active[selected] = false;
-			List<Integer> neighbors = new ArrayList<Integer>();
-			for (int neighbor : graph[selected]) if (active[neighbor]) neighbors.add(neighbor);
-			columnRows[step] = neighbors;
-			for (int first = 0; first < neighbors.size(); first++) {
-				int left = neighbors.get(first); graph[left].remove(selected);
-				for (int second = first + 1; second < neighbors.size(); second++) {
-					int right = neighbors.get(second); graph[left].add(right); graph[right].add(left);
-				}
-			}
-			graph[selected].clear();
-		}
-		int[] inverse = new int[n];
-		for (int index = 0; index < n; index++) inverse[permutation[index]] = index;
-		TreeSet<Integer>[] pattern = (TreeSet<Integer>[]) new TreeSet<?>[n];
-		for (int row = 0; row < n; row++) { pattern[row] = new TreeSet<Integer>(); pattern[row].add(row); }
-		for (int column = 0; column < n; column++) for (int oldRow : columnRows[column]) {
-			int row = inverse[oldRow];
-			if (row <= column) throw new IllegalStateException("invalid sparse elimination ordering");
-			pattern[row].add(column);
-		}
-		return new Symbolic(permutation, inverse, pattern);
-	}
-	private static int minimumDegree(Set<Integer>[] graph, boolean[] active) {
-		int selected = -1, degree = Integer.MAX_VALUE;
-		for (int candidate = 0; candidate < active.length; candidate++) if (active[candidate]) {
-			int value = 0; for (int neighbor : graph[candidate]) if (active[neighbor]) value++;
-			if (value < degree) { selected = candidate; degree = value; }
-		}
-		return selected;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -352,11 +312,5 @@ final class CpuSparseCholesky {
 		}
 		@Override public void close() { closed = true; factor = null; }
 		private void checkOpen() { if (closed) throw new IllegalStateException("prepared FP32 sparse Cholesky is closed"); }
-	}
-	private static final class Symbolic {
-		final int[] permutation, inverse; final TreeSet<Integer>[] pattern;
-		Symbolic(int[] permutation, int[] inverse, TreeSet<Integer>[] pattern) {
-			this.permutation = permutation; this.inverse = inverse; this.pattern = pattern;
-		}
 	}
 }

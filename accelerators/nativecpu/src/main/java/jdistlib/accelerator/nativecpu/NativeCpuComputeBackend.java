@@ -480,11 +480,11 @@ abstract class NativeCpuComputeBackend implements ComputeBackend {
 		checkSquare(matrix, order); checkMatrix(right, rows, columns);
 	}
 	private static void checkMatrix(double[] matrix, int rows, int columns) {
-		if (rows < 1 || columns < 1 || matrix == null || matrix.length != rows * columns)
+		if (rows < 1 || columns < 1 || matrix == null || matrix.length != (long) rows * columns)
 			throw new IllegalArgumentException("invalid matrix dimensions");
 	}
 	private static void checkMatrix(float[] matrix, int rows, int columns) {
-		if (rows < 1 || columns < 1 || matrix == null || matrix.length != rows * columns)
+		if (rows < 1 || columns < 1 || matrix == null || matrix.length != (long) rows * columns)
 			throw new IllegalArgumentException("invalid matrix dimensions");
 	}
 	private static void checkSquare(double[] matrix, int dimension) {

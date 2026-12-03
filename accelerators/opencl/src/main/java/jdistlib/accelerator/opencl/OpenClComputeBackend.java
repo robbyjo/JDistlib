@@ -56,7 +56,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			+ "void $Pswap(__global $T*a,int rows,int cols,int p,int q){for(int r=0;r<rows;r++){$T v=a[r*cols+p];a[r*cols+p]=a[r*cols+q];a[r*cols+q]=v;}}\n"
 			+ "bool $Pcomplete(__global $T*u,int rows,int cols,int col,$T eps){for(int candidate=0;candidate<rows;candidate++){for(int r=0;r<rows;r++)u[r*cols+col]=r==candidate?1:0;for(int p=0;p<col;p++){$T product=0;for(int r=0;r<rows;r++)product+=u[r*cols+p]*u[r*cols+col];for(int r=0;r<rows;r++)u[r*cols+col]-=product*u[r*cols+p];}$T norm=$Pnorm(u,rows,cols,col);if(norm>eps){for(int r=0;r<rows;r++)u[r*cols+col]/=norm;return true;}}return false;}\n"
 			+ "__kernel void decomp_$Ppotrf(__global const $T*a,__global $T*l,int n,__global int*info){if(get_global_id(0)!=0)return;*info=0;for(int i=0;i<n*n;i++)l[i]=0;for(int r=0;r<n;r++)for(int c=0;c<=r;c++){$T s=a[r*n+c];for(int k=0;k<c;k++)s-=l[r*n+k]*l[c*n+k];if(r==c){if(!(s>0)){*info=r+1;return;}l[r*n+c]=sqrt(s);}else l[r*n+c]=s/l[c*n+c];}}\n"
-			+ "__kernel void decomp_$Pgeqp3(__global $T*qr,__global $T*tau,__global int*pivot,int rows,int cols){if(get_global_id(0)!=0)return;int count=rows<cols?rows:cols;for(int i=0;i<cols;i++)pivot[i]=i;for(int k=0;k<count;k++){int selected=k;$T best=-1;for(int c=k;c<cols;c++){$T norm=0;for(int r=k;r<rows;r++){$T v=qr[r*cols+c];norm+=v*v;}if(norm>best){best=norm;selected=c;}}if(selected!=k){$Pswap(qr,rows,cols,k,selected);int z=pivot[k];pivot[k]=pivot[selected];pivot[selected]=z;}$T scale=0,sum=1;for(int r=k;r<rows;r++){$T v=$Pabs(qr[r*cols+k]);if(v!=0){if(scale<v){$T z=scale/v;sum=1+sum*z*z;scale=v;}else{$T z=v/scale;sum+=z*z;}}}$T norm=scale==0?0:scale*sqrt(sum);if(norm==0){tau[k]=0;continue;}$T alpha=qr[k*cols+k],diagonal=alpha<0?norm:-norm;tau[k]=(diagonal-alpha)/diagonal;$T denominator=alpha-diagonal;qr[k*cols+k]=diagonal;for(int r=k+1;r<rows;r++)qr[r*cols+k]/=denominator;for(int c=k+1;c<cols;c++){$T product=qr[k*cols+c];for(int r=k+1;r<rows;r++)product+=qr[r*cols+k]*qr[r*cols+c];product*=tau[k];qr[k*cols+c]-=product;for(int r=k+1;r<rows;r++)qr[r*cols+c]-=qr[r*cols+k]*product;}}}\n"
+			+ "__kernel void decomp_$Pgeqp3(__global $T*qr,__global $T*tau,__global int*pivot,int rows,int cols){if(get_global_id(0)!=0)return;int count=rows<cols?rows:cols;for(int i=0;i<cols;i++)pivot[i]=i;for(int k=0;k<count;k++){int selected=k;$T best=-1;for(int c=k;c<cols;c++){$T norm=$Pnorm(qr+k*cols,rows-k,cols,c);if(norm>best){best=norm;selected=c;}}if(selected!=k){$Pswap(qr,rows,cols,k,selected);int z=pivot[k];pivot[k]=pivot[selected];pivot[selected]=z;}$T norm=best;if(norm==0){tau[k]=0;continue;}$T alpha=qr[k*cols+k],diagonal=alpha<0?norm:-norm;tau[k]=1-alpha/diagonal;qr[k*cols+k]=diagonal;for(int r=k+1;r<rows;r++){int at=r*cols+k;qr[at]=-(qr[at]/diagonal)/tau[k];}for(int c=k+1;c<cols;c++){$T product=qr[k*cols+c];for(int r=k+1;r<rows;r++)product+=qr[r*cols+k]*qr[r*cols+c];product*=tau[k];qr[k*cols+c]-=product;for(int r=k+1;r<rows;r++)qr[r*cols+c]-=qr[r*cols+k]*product;}}}\n"
 			+ "__kernel void decomp_$Psyev(__global $T*a,__global $T*values,__global $T*vectors,int n,$T eps,__global int*info){if(get_global_id(0)!=0)return;*info=0;for(int i=0;i<n*n;i++)vectors[i]=0;for(int i=0;i<n;i++)vectors[i*n+i]=1;int maximum=8*n>32?8*n:32;for(int sweep=0;sweep<maximum;sweep++){bool changed=false;for(int p=0;p<n-1;p++)for(int q=p+1;q<n;q++){$T apq=a[p*n+q],threshold=eps*($Pabs(a[p*n+p])+$Pabs(a[q*n+q])+1);if($Pabs(apq)<=threshold)continue;changed=true;$T app=a[p*n+p],aqq=a[q*n+q],tau=(aqq-app)/(2*apq),t=(tau<0?-1:1)/($Pabs(tau)+$Phypot(($T)1,tau)),c=1/$Phypot(($T)1,t),s=t*c;for(int k=0;k<n;k++)if(k!=p&&k!=q){$T akp=a[k*n+p],akq=a[k*n+q],np=c*akp-s*akq,nq=s*akp+c*akq;a[k*n+p]=a[p*n+k]=np;a[k*n+q]=a[q*n+k]=nq;}a[p*n+p]=c*c*app-2*s*c*apq+s*s*aqq;a[q*n+q]=s*s*app+2*s*c*apq+c*c*aqq;a[p*n+q]=a[q*n+p]=0;for(int r=0;r<n;r++){$T vp=vectors[r*n+p],vq=vectors[r*n+q];vectors[r*n+p]=c*vp-s*vq;vectors[r*n+q]=s*vp+c*vq;}}if(!changed)break;if(sweep+1==maximum){*info=1;return;}}for(int i=0;i<n;i++)values[i]=a[i*n+i];for(int i=0;i<n-1;i++){int selected=i;for(int j=i+1;j<n;j++)if(values[j]<values[selected])selected=j;if(selected!=i){$T z=values[i];values[i]=values[selected];values[selected]=z;$Pswap(vectors,n,n,i,selected);}}for(int c=0;c<n;c++){int largest=0;for(int r=1;r<n;r++)if($Pabs(vectors[r*n+c])>$Pabs(vectors[largest*n+c]))largest=r;if(vectors[largest*n+c]<0)for(int r=0;r<n;r++)vectors[r*n+c]=-vectors[r*n+c];}}\n"
 			+ "__kernel void decomp_$Pgesvd(__global const $T*a,__global $T*work,__global $T*u,__global $T*singular,__global $T*vt,int rows,int cols,$T eps,__global int*info){if(get_global_id(0)!=0)return;*info=0;bool wide=rows<cols;int tr=wide?cols:rows,tc=wide?rows:cols;for(int r=0;r<tr;r++)for(int c=0;c<tc;c++)work[r*tc+c]=wide?a[c*cols+r]:a[r*cols+c];__global $T*v=wide?u:vt;for(int i=0;i<tc*tc;i++)v[i]=0;for(int i=0;i<tc;i++)v[i*tc+i]=1;int maximum=12*tc>48?12*tc:48;for(int sweep=0;sweep<maximum;sweep++){bool changed=false;for(int p=0;p<tc-1;p++)for(int q=p+1;q<tc;q++){$T alpha=0,beta=0,gamma=0;for(int r=0;r<tr;r++){$T x=work[r*tc+p],y=work[r*tc+q];alpha+=x*x;beta+=y*y;gamma+=x*y;}if(gamma==0||$Pabs(gamma)<=eps*sqrt(alpha*beta))continue;changed=true;$T zeta=(beta-alpha)/(2*gamma),t=(zeta<0?-1:1)/($Pabs(zeta)+$Phypot(($T)1,zeta)),c=1/$Phypot(($T)1,t),s=c*t;for(int r=0;r<tr;r++){int pi=r*tc+p,qi=r*tc+q;$T x=work[pi],y=work[qi];work[pi]=c*x-s*y;work[qi]=s*x+c*y;}for(int r=0;r<tc;r++){int pi=r*tc+p,qi=r*tc+q;$T x=v[pi],y=v[qi];v[pi]=c*x-s*y;v[qi]=s*x+c*y;}}if(!changed)break;if(sweep+1==maximum){*info=1;return;}}for(int c=0;c<tc;c++)singular[c]=$Pnorm(work,tr,tc,c);for(int i=0;i<tc-1;i++){int selected=i;for(int j=i+1;j<tc;j++)if(singular[j]>singular[selected])selected=j;if(selected!=i){$T z=singular[i];singular[i]=singular[selected];singular[selected]=z;$Pswap(work,tr,tc,i,selected);$Pswap(v,tc,tc,i,selected);}}$T threshold=(rows>cols?rows:cols)*eps/16*singular[0];if(!wide){for(int c=0;c<tc;c++){if(singular[c]>threshold)for(int r=0;r<tr;r++)u[r*tc+c]=work[r*tc+c]/singular[c];else if(!$Pcomplete(u,tr,tc,c,eps)){*info=2;return;}}for(int c=0;c<tc;c++){int largest=0;for(int r=1;r<tr;r++)if($Pabs(u[r*tc+c])>$Pabs(u[largest*tc+c]))largest=r;if(u[largest*tc+c]<0){for(int r=0;r<tr;r++)u[r*tc+c]=-u[r*tc+c];for(int r=0;r<tc;r++)v[r*tc+c]=-v[r*tc+c];}}for(int r=0;r<tc;r++)for(int c=r+1;c<tc;c++){$T z=vt[r*tc+c];vt[r*tc+c]=vt[c*tc+r];vt[c*tc+r]=z;}}else{for(int c=0;c<tc;c++){if(singular[c]>threshold)for(int r=0;r<tr;r++)work[r*tc+c]/=singular[c];else if(!$Pcomplete(work,tr,tc,c,eps)){*info=2;return;}}for(int c=0;c<tc;c++){int largest=0;for(int r=1;r<tc;r++)if($Pabs(u[r*tc+c])>$Pabs(u[largest*tc+c]))largest=r;if(u[largest*tc+c]<0){for(int r=0;r<tc;r++)u[r*tc+c]=-u[r*tc+c];for(int r=0;r<tr;r++)work[r*tc+c]=-work[r*tc+c];}}for(int c=0;c<tc;c++)for(int r=0;r<tr;r++)vt[c*tr+r]=work[r*tc+c];}}\n";
 	private static String decompositionSource(String type,String prefix){return DECOMPOSITION_TEMPLATE.replace("$T",type).replace("$P",prefix);}
@@ -67,27 +67,27 @@ public final class OpenClComputeBackend implements ComputeBackend {
 	private static final String SOURCE =
 			"#pragma OPENCL EXTENSION cl_khr_fp64 : enable\n"
 			+ "double logistic(double v){return v>=0?1.0/(1.0+exp(-v)):exp(v)/(1.0+exp(v));}\n"
-			+ "double l1e(double v){return v>0?v+log1p(exp(-v)):log1p(exp(v));}\n"
+
 			+ "__kernel void unary_kernel(int op,__global const double*x,__global double*y,int n){int i=get_global_id(0);if(i<n){double v=x[i];if(op==0)y[i]=exp(v);else if(op==1)y[i]=log(v);else if(op==2)y[i]=log1p(v);else if(op==3)y[i]=sqrt(v);else if(op==4)y[i]=tanh(v);else y[i]=logistic(v);}}\n"
 			+ "__kernel void axpy_kernel(double a,__global const double*x,__global const double*y,__global double*z,int n){int i=get_global_id(0);if(i<n)z[i]=a*x[i]+y[i];}\n"
 			+ "__kernel void dot_kernel(__global const double*x,__global const double*y,__global double*out,int n){if(get_global_id(0)==0){double s=0;for(int i=0;i<n;i++)s+=x[i]*y[i];out[0]=s;}}\n"
 			+ "__kernel void gemm_kernel(__global const double*a,__global const double*b,__global double*c,int m,int k,int n){int row=get_global_id(1),col=get_global_id(0);if(row<m&&col<n){double s=0;for(int p=0;p<k;p++)s+=a[row*k+p]*b[p*n+col];c[row*n+col]=s;}}\n"
 			+ "__kernel void blas_axpy(int n,double alpha,__global const double*x,int xo,int xs,__global double*y,int yo,int ys){int i=get_global_id(0);if(i<n)y[yo+i*ys]=alpha*x[xo+i*xs]+y[yo+i*ys];}\n"
 			+ "__kernel void blas_dot(int n,__global const double*x,int xo,int xs,__global const double*y,int yo,int ys,__global double*out){if(get_global_id(0)==0){double s=0;for(int i=0;i<n;i++)s+=x[xo+i*xs]*y[yo+i*ys];out[0]=s;}}\n"
-			+ "__kernel void blas_nrm2(int n,__global const double*x,int xo,int xs,__global double*out){if(get_global_id(0)==0){double scale=0,sum=1;for(int i=0;i<n;i++){double v=fabs(x[xo+i*xs]);if(v!=0){if(scale<v){double r=scale/v;sum=1+sum*r*r;scale=v;}else{double r=v/scale;sum+=r*r;}}}out[0]=scale==0?0:scale*sqrt(sum);}}\n"
+			+ "__kernel void blas_nrm2(int n,__global const double*x,int xo,int xs,__global double*out){if(get_global_id(0)==0){double scale=0,sum=1;for(int i=0;i<n;i++){double v=fabs(x[xo+i*xs]);if(v!=0){if(scale<v){double r=scale/v;sum=1+sum*r*r;scale=v;}else{double r=v==scale?1:v/scale;sum+=r*r;}}}out[0]=scale*sqrt(sum);}}\n"
 			+ "__kernel void blas_gemv(int tr,int rows,int cols,double alpha,__global const double*a,__global const double*x,double beta,__global double*y){int i=get_global_id(0),output=tr?cols:rows,input=tr?rows:cols;if(i<output){double s=0;for(int j=0;j<input;j++)s+=(tr?a[j*cols+i]:a[i*cols+j])*x[j];y[i]=(alpha==0?0:alpha*s)+(beta==0?0:beta*y[i]);}}\n"
 			+ "__kernel void blas_gemm(int ta,int tb,int m,int n,int k,double alpha,__global const double*a,__global const double*b,double beta,__global double*c){int row=get_global_id(1),col=get_global_id(0);if(row<m&&col<n){double s=0;for(int q=0;q<k;q++)s+=(ta?a[q*m+row]:a[row*k+q])*(tb?b[col*k+q]:b[q*n+col]);int z=row*n+col;c[z]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[z]);}}\n"
-			+ "__kernel void blas_syrk(int tr,int n,int k,double alpha,__global const double*a,double beta,__global double*c){int row=get_global_id(1),col=get_global_id(0);if(row<n&&col<n){double s=0;for(int q=0;q<k;q++)s+=(tr?a[q*n+row]:a[row*k+q])*(tr?a[q*n+col]:a[col*k+q]);c[row*n+col]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[row*n+col]);}}\n"
+			+ "__kernel void blas_syrk(int tr,int n,int k,double alpha,__global const double*a,double beta,__global double*c){int row=get_global_id(1),col=get_global_id(0);if(row<n&&col<=row){double s=0;for(int q=0;q<k;q++)s+=(tr?a[q*n+row]:a[row*k+q])*(tr?a[q*n+col]:a[col*k+q]);c[col*n+row]=c[row*n+col]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[row*n+col]);}}\n"
 			+ "__kernel void blas_trsv(int lower,int tr,int unit,int n,__global const double*a,__global double*x){if(get_global_id(0))return;int effective=tr?!lower:lower;for(int step=0;step<n;step++){int i=effective?step:n-1-step;double v=x[i];if(effective){for(int j=0;j<i;j++)v-=(tr?a[j*n+i]:a[i*n+j])*x[j];}else{for(int j=i+1;j<n;j++)v-=(tr?a[j*n+i]:a[i*n+j])*x[j];}x[i]=unit?v:v/a[i*n+i];}}\n"
 			+ "__kernel void blas_trsm(int side,int lower,int tr,int unit,int rows,int cols,double alpha,__global const double*a,__global double*b){int vector=get_global_id(0),count=side?rows:cols,n=side?cols:rows;if(vector>=count)return;if(!side){int effective=tr?!lower:lower;for(int i=0;i<n;i++)b[i*cols+vector]*=alpha;for(int step=0;step<n;step++){int i=effective?step:n-1-step;double v=b[i*cols+vector];if(effective){for(int j=0;j<i;j++)v-=(tr?a[j*n+i]:a[i*n+j])*b[j*cols+vector];}else{for(int j=i+1;j<n;j++)v-=(tr?a[j*n+i]:a[i*n+j])*b[j*cols+vector];}b[i*cols+vector]=unit?v:v/a[i*n+i];}}else{int effective=tr?!lower:lower;for(int j=0;j<n;j++)b[vector*cols+j]*=alpha;for(int step=0;step<n;step++){int j=effective?n-1-step:step;double v=b[vector*cols+j];if(effective){for(int k=j+1;k<n;k++)v-=b[vector*cols+k]*(tr?a[j*n+k]:a[k*n+j]);}else{for(int k=0;k<j;k++)v-=b[vector*cols+k]*(tr?a[j*n+k]:a[k*n+j]);}b[vector*cols+j]=unit?v:v/a[j*n+j];}}}\n"
 			+ "__kernel void csr_mv(int rows,double alpha,__global const double*v,__global const int*ci,__global const int*rs,__global const double*x,double beta,__global double*y){int row=get_global_id(0);if(row<rows){double s=0;for(int z=rs[row]-1;z<rs[row+1]-1;z++)s+=v[z]*x[ci[z]-1];y[row]=(alpha==0?0:alpha*s)+(beta==0?0:beta*y[row]);}}\n"
 			+ "__kernel void csr_mm(int rows,int outcols,double alpha,__global const double*v,__global const int*ci,__global const int*rs,__global const double*b,double beta,__global double*c){int z=get_global_id(0);if(z<rows*outcols){int row=z/outcols,col=z-row*outcols;double s=0;for(int q=rs[row]-1;q<rs[row+1]-1;q++)s+=v[q]*b[(ci[q]-1)*outcols+col];c[z]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[z]);}}\n"
 			+ "__kernel void float_blas_axpy(int n,float alpha,__global const float*x,int xo,int xs,__global float*y,int yo,int ys){int i=get_global_id(0);if(i<n)y[yo+i*ys]=alpha*x[xo+i*xs]+y[yo+i*ys];}\n"
 			+ "__kernel void float_blas_dot(int n,__global const float*x,int xo,int xs,__global const float*y,int yo,int ys,__global float*out){if(get_global_id(0)==0){float s=0;for(int i=0;i<n;i++)s+=x[xo+i*xs]*y[yo+i*ys];out[0]=s;}}\n"
-			+ "__kernel void float_blas_nrm2(int n,__global const float*x,int xo,int xs,__global float*out){if(get_global_id(0)==0){float scale=0,sum=1;for(int i=0;i<n;i++){float v=fabs(x[xo+i*xs]);if(v!=0){if(scale<v){float r=scale/v;sum=1+sum*r*r;scale=v;}else{float r=v/scale;sum+=r*r;}}}out[0]=scale==0?0:scale*sqrt(sum);}}\n"
+			+ "__kernel void float_blas_nrm2(int n,__global const float*x,int xo,int xs,__global float*out){if(get_global_id(0)==0){float scale=0,sum=1;for(int i=0;i<n;i++){float v=fabs(x[xo+i*xs]);if(v!=0){if(scale<v){float r=scale/v;sum=1+sum*r*r;scale=v;}else{float r=v==scale?1:v/scale;sum+=r*r;}}}out[0]=scale*sqrt(sum);}}\n"
 			+ "__kernel void float_blas_gemv(int tr,int rows,int cols,float alpha,__global const float*a,__global const float*x,float beta,__global float*y){int i=get_global_id(0),output=tr?cols:rows,input=tr?rows:cols;if(i<output){float s=0;for(int j=0;j<input;j++)s+=(tr?a[j*cols+i]:a[i*cols+j])*x[j];y[i]=(alpha==0?0:alpha*s)+(beta==0?0:beta*y[i]);}}\n"
 			+ "__kernel void float_blas_gemm(int ta,int tb,int m,int n,int k,float alpha,__global const float*a,__global const float*b,float beta,__global float*c){int row=get_global_id(1),col=get_global_id(0);if(row<m&&col<n){float s=0;for(int q=0;q<k;q++)s+=(ta?a[q*m+row]:a[row*k+q])*(tb?b[col*k+q]:b[q*n+col]);int z=row*n+col;c[z]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[z]);}}\n"
-			+ "__kernel void float_blas_syrk(int tr,int n,int k,float alpha,__global const float*a,float beta,__global float*c){int row=get_global_id(1),col=get_global_id(0);if(row<n&&col<n){float s=0;for(int q=0;q<k;q++)s+=(tr?a[q*n+row]:a[row*k+q])*(tr?a[q*n+col]:a[col*k+q]);c[row*n+col]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[row*n+col]);}}\n"
+			+ "__kernel void float_blas_syrk(int tr,int n,int k,float alpha,__global const float*a,float beta,__global float*c){int row=get_global_id(1),col=get_global_id(0);if(row<n&&col<=row){float s=0;for(int q=0;q<k;q++)s+=(tr?a[q*n+row]:a[row*k+q])*(tr?a[q*n+col]:a[col*k+q]);c[col*n+row]=c[row*n+col]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[row*n+col]);}}\n"
 			+ "__kernel void float_blas_trsv(int lower,int tr,int unit,int n,__global const float*a,__global float*x){if(get_global_id(0))return;int effective=tr?!lower:lower;for(int step=0;step<n;step++){int i=effective?step:n-1-step;float v=x[i];if(effective){for(int j=0;j<i;j++)v-=(tr?a[j*n+i]:a[i*n+j])*x[j];}else{for(int j=i+1;j<n;j++)v-=(tr?a[j*n+i]:a[i*n+j])*x[j];}x[i]=unit?v:v/a[i*n+i];}}\n"
 			+ "__kernel void float_blas_trsm(int side,int lower,int tr,int unit,int rows,int cols,float alpha,__global const float*a,__global float*b){int vector=get_global_id(0),count=side?rows:cols,n=side?cols:rows;if(vector>=count)return;if(!side){int effective=tr?!lower:lower;for(int i=0;i<n;i++)b[i*cols+vector]*=alpha;for(int step=0;step<n;step++){int i=effective?step:n-1-step;float v=b[i*cols+vector];if(effective){for(int j=0;j<i;j++)v-=(tr?a[j*n+i]:a[i*n+j])*b[j*cols+vector];}else{for(int j=i+1;j<n;j++)v-=(tr?a[j*n+i]:a[i*n+j])*b[j*cols+vector];}b[i*cols+vector]=unit?v:v/a[i*n+i];}}else{int effective=tr?!lower:lower;for(int j=0;j<n;j++)b[vector*cols+j]*=alpha;for(int step=0;step<n;step++){int j=effective?n-1-step:step;float v=b[vector*cols+j];if(effective){for(int k=j+1;k<n;k++)v-=b[vector*cols+k]*(tr?a[j*n+k]:a[k*n+j]);}else{for(int k=0;k<j;k++)v-=b[vector*cols+k]*(tr?a[j*n+k]:a[k*n+j]);}b[vector*cols+j]=unit?v:v/a[j*n+j];}}}\n"
 			+ "__kernel void float_csr_mv(int rows,float alpha,__global const float*v,__global const int*ci,__global const int*rs,__global const float*x,float beta,__global float*y){int row=get_global_id(0);if(row<rows){float s=0;for(int z=rs[row]-1;z<rs[row+1]-1;z++)s+=v[z]*x[ci[z]-1];y[row]=(alpha==0?0:alpha*s)+(beta==0?0:beta*y[row]);}}\n"
@@ -95,7 +95,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			+ sparseSource("double","d") + sparseSource("float","s")
 			+ decompositionSource("double","d") + decompositionSource("float","s")
 			+ "__kernel void transpose_product(__global const double*x,__global const double*v,__global double*out,int rows,int cols,int batches){int z=get_global_id(0);if(z<cols*batches){int b=z/cols,col=z-b*cols;double s=0;for(int row=0;row<rows;row++)s+=x[row*cols+col]*v[b*rows+row];out[z]=s;}}\n"
-			+ "__kernel void logistic_residual(__global const double*x,__global const double*y,__global const double*q,__global double*r,__global double*t,int rows,int dims,int chains){int z=get_global_id(0);if(z<rows*chains){int c=z/rows,i=z-c*rows;double eta=0;for(int d=0;d<dims;d++)eta+=x[i*dims+d]*q[c*dims+d];r[z]=y[i]-logistic(eta);t[z]=y[i]*eta-l1e(eta);}}\n"
+			+ "__kernel void logistic_residual(__global const double*x,__global const double*y,__global const double*q,__global double*r,__global double*t,int rows,int dims,int chains){int z=get_global_id(0);if(z<rows*chains){int c=z/rows,i=z-c*rows;double eta=0;for(int d=0;d<dims;d++)eta+=x[i*dims+d]*q[c*dims+d];double tail=exp(-fabs(eta)),centered=eta>0?y[i]-1:y[i],p=tail/(1+tail);r[z]=centered+(eta>0?p:-p);t[z]=(centered==0?0:centered*eta)-log1p(tail);}}\n"
 			+ "__kernel void logistic_gradient(__global const double*x,__global const double*q,__global const double*r,__global double*g,int rows,int dims,int chains,double prior){int z=get_global_id(0);if(z<dims*chains){int c=z/dims,d=z-c*dims;double s=-prior*q[z];for(int i=0;i<rows;i++)s+=r[c*rows+i]*x[i*dims+d];g[z]=s;}}\n"
 			+ "__kernel void logistic_logp(__global const double*t,__global const double*q,__global double*out,int rows,int dims,int chains,double prior){int c=get_global_id(0);if(c<chains){double s=0;for(int i=0;i<rows;i++)s+=t[c*rows+i];for(int d=0;d<dims;d++){double v=q[c*dims+d];s-=0.5*prior*v*v;}out[c]=s;}}\n";
 
@@ -129,7 +129,9 @@ public final class OpenClComputeBackend implements ComputeBackend {
 		} finally { clReleaseKernel(kernel); clReleaseMemObject(x); clReleaseMemObject(out); }
 	}
 	@Override public synchronized double[] axpy(double alpha, double[] x, double[] y) {
-		checkVectors(x, y); ensureAvailable(); cl_mem dx = input(x), dy = input(y), out = output(x.length);
+		checkVectors(x, y); ensureAvailable();
+		if (alpha == 0 || x.length == 0) return y.clone();
+		cl_mem dx = input(x), dy = input(y), out = output(x.length);
 		cl_kernel kernel = kernel("axpy_kernel");
 		try {
 			arg(kernel, 0, alpha); arg(kernel, 1, dx); arg(kernel, 2, dy); arg(kernel, 3, out); arg(kernel, 4, x.length);
@@ -160,7 +162,9 @@ public final class OpenClComputeBackend implements ComputeBackend {
 	@Override public synchronized void daxpy(int count, double alpha, double[] x,
 			int xOffset, int xStride, double[] y, int yOffset, int yStride) {
 		checkRegion(count, x, xOffset, xStride); checkRegion(count, y, yOffset, yStride);
-		if (count == 0) return; ensureAvailable(); cl_mem dx = input(x), dy = inputReadWrite(y);
+		if (count == 0) return; ensureAvailable();
+		if (alpha == 0) return;
+		cl_mem dx = input(x), dy = inputReadWrite(y);
 		cl_kernel operation = kernel("blas_axpy");
 		try {
 			arg(operation, 0, count); arg(operation, 1, alpha); arg(operation, 2, dx);
@@ -242,6 +246,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			MatrixTranspose transpose, MatrixDiagonal diagonal, int rows, int columns,
 			double alpha, double[] matrix, double[] right) {
 		checkTrsm(side, triangle, transpose, diagonal, rows, columns, matrix, right); ensureAvailable();
+		if (alpha == 0) { java.util.Arrays.fill(right, 0); return; }
 		cl_mem a = input(matrix), b = inputReadWrite(right); cl_kernel operation = kernel("blas_trsm");
 		try {
 			arg(operation, 0, side == MatrixSide.RIGHT ? 1 : 0); arg(operation, 1, triangle == MatrixTriangle.LOWER ? 1 : 0);
@@ -255,7 +260,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 	@Override public synchronized void dcsrmv(double alpha, CsrMatrix matrix, double[] x,
 			double beta, double[] y) {
 		checkCsrMv(matrix, x, y); ensureAvailable();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] = alpha * 0 + (beta == 0 ? 0 : beta * y[i]); return; }
 		cl_mem values = input(matrix.values());
 		cl_mem indices = input(matrix.columnIndices()), starts = input(matrix.rowStarts());
 		cl_mem dx = input(x), dy = inputReadWrite(y); cl_kernel operation = kernel("csr_mv");
@@ -269,7 +274,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 	@Override public synchronized void dcsrmm(double alpha, CsrMatrix matrix, double[] right,
 			int rightColumns, double beta, double[] result) {
 		checkCsrMm(matrix, right, rightColumns, result); ensureAvailable();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] = alpha * 0 + (beta == 0 ? 0 : beta * result[i]); return; }
 		cl_mem values = input(matrix.values());
 		cl_mem indices = input(matrix.columnIndices()), starts = input(matrix.rowStarts());
 		cl_mem b = input(right), c = inputReadWrite(result); cl_kernel operation = kernel("csr_mm");
@@ -284,7 +289,9 @@ public final class OpenClComputeBackend implements ComputeBackend {
 	@Override public synchronized void saxpy(int count, float alpha, float[] x,
 			int xOffset, int xStride, float[] y, int yOffset, int yStride) {
 		checkRegion(count, x, xOffset, xStride); checkRegion(count, y, yOffset, yStride);
-		if (count == 0) return; ensureAvailable(); cl_mem dx = input(x), dy = inputReadWrite(y);
+		if (count == 0) return; ensureAvailable();
+		if (alpha == 0) return;
+		cl_mem dx = input(x), dy = inputReadWrite(y);
 		cl_kernel operation = kernel("float_blas_axpy");
 		try {
 			arg(operation, 0, count); arg(operation, 1, alpha); arg(operation, 2, dx);
@@ -366,6 +373,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			MatrixTranspose transpose, MatrixDiagonal diagonal, int rows, int columns,
 			float alpha, float[] matrix, float[] right) {
 		checkTrsm(side, triangle, transpose, diagonal, rows, columns, matrix, right); ensureAvailable();
+		if (alpha == 0) { java.util.Arrays.fill(right, 0); return; }
 		cl_mem a = input(matrix), b = inputReadWrite(right); cl_kernel operation = kernel("float_blas_trsm");
 		try {
 			arg(operation, 0, side == MatrixSide.RIGHT ? 1 : 0); arg(operation, 1, triangle == MatrixTriangle.LOWER ? 1 : 0);
@@ -379,7 +387,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 	@Override public synchronized void scsrmv(float alpha, FloatCsrMatrix matrix, float[] x,
 			float beta, float[] y) {
 		checkCsrMv(matrix, x, y); ensureAvailable();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] = alpha * 0 + (beta == 0 ? 0 : beta * y[i]); return; }
 		cl_mem values = input(matrix.values());
 		cl_mem indices = input(matrix.columnIndices()), starts = input(matrix.rowStarts());
 		cl_mem dx = input(x), dy = inputReadWrite(y); cl_kernel operation = kernel("float_csr_mv");
@@ -393,7 +401,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 	@Override public synchronized void scsrmm(float alpha, FloatCsrMatrix matrix, float[] right,
 			int rightColumns, float beta, float[] result) {
 		checkCsrMm(matrix, right, rightColumns, result); ensureAvailable();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] = alpha * 0 + (beta == 0 ? 0 : beta * result[i]); return; }
 		cl_mem values = input(matrix.values());
 		cl_mem indices = input(matrix.columnIndices()), starts = input(matrix.rowStarts());
 		cl_mem b = input(right), c = inputReadWrite(result); cl_kernel operation = kernel("float_csr_mm");
@@ -428,14 +436,14 @@ public final class OpenClComputeBackend implements ComputeBackend {
 		private final int rows,columns;private cl_mem matrix;
 		PreparedDoubleDense(double[]source,int rows,int columns){this.rows=rows;this.columns=columns;matrix=input(source);}
 		public int rows(){checkOpen();return rows;}public int columns(){checkOpen();return columns;}
-		public void multiply(MatrixTranspose transpose,double alpha,double[]right,int rightColumns,double beta,double[]result){if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared OpenCL dense dimensions do not conform");int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;if(right==null||right.length!=shared*rightColumns||result==null||result.length!=output*rightColumns)throw new IllegalArgumentException("prepared OpenCL dense dimensions do not conform");synchronized(OpenClComputeBackend.this){checkOpen();cl_mem b=input(right),c=inputReadWrite(result);cl_kernel operation=kernel("blas_gemm");try{arg(operation,0,transpose==MatrixTranspose.TRANSPOSE?1:0);arg(operation,1,0);arg(operation,2,output);arg(operation,3,rightColumns);arg(operation,4,shared);arg(operation,5,alpha);arg(operation,6,matrix);arg(operation,7,b);arg(operation,8,beta);arg(operation,9,c);check(clEnqueueNDRangeKernel(queue,operation,2,null,new long[]{round16(rightColumns),round16(output)},new long[]{16,16},0,null,null));double[]updated=read(c,result.length);System.arraycopy(updated,0,result,0,result.length);}finally{clReleaseKernel(operation);clReleaseMemObject(b);clReleaseMemObject(c);}}}
+		public void multiply(MatrixTranspose transpose,double alpha,double[]right,int rightColumns,double beta,double[]result){if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared OpenCL dense dimensions do not conform");int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;if(right==null||right.length!=(long) shared*rightColumns||result==null||result.length!=(long) output*rightColumns)throw new IllegalArgumentException("prepared OpenCL dense dimensions do not conform");synchronized(OpenClComputeBackend.this){checkOpen();cl_mem b=input(right),c=inputReadWrite(result);cl_kernel operation=kernel("blas_gemm");try{arg(operation,0,transpose==MatrixTranspose.TRANSPOSE?1:0);arg(operation,1,0);arg(operation,2,output);arg(operation,3,rightColumns);arg(operation,4,shared);arg(operation,5,alpha);arg(operation,6,matrix);arg(operation,7,b);arg(operation,8,beta);arg(operation,9,c);check(clEnqueueNDRangeKernel(queue,operation,2,null,new long[]{round16(rightColumns),round16(output)},new long[]{16,16},0,null,null));double[]updated=read(c,result.length);System.arraycopy(updated,0,result,0,result.length);}finally{clReleaseKernel(operation);clReleaseMemObject(b);clReleaseMemObject(c);}}}
 		public void close(){synchronized(OpenClComputeBackend.this){if(matrix!=null){clReleaseMemObject(matrix);matrix=null;}}}private void checkOpen(){if(matrix==null)throw new IllegalStateException("prepared OpenCL dense matrix is closed");}
 	}
 	private final class PreparedFloatDense implements PreparedFloatDenseMatrix{
 		private final int rows,columns;private cl_mem matrix;
 		PreparedFloatDense(float[]source,int rows,int columns){this.rows=rows;this.columns=columns;matrix=input(source);}
 		public int rows(){checkOpen();return rows;}public int columns(){checkOpen();return columns;}
-		public void multiply(MatrixTranspose transpose,float alpha,float[]right,int rightColumns,float beta,float[]result){if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared OpenCL FP32 dense dimensions do not conform");int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;if(right==null||right.length!=shared*rightColumns||result==null||result.length!=output*rightColumns)throw new IllegalArgumentException("prepared OpenCL FP32 dense dimensions do not conform");synchronized(OpenClComputeBackend.this){checkOpen();cl_mem b=input(right),c=inputReadWrite(result);cl_kernel operation=kernel("float_blas_gemm");try{arg(operation,0,transpose==MatrixTranspose.TRANSPOSE?1:0);arg(operation,1,0);arg(operation,2,output);arg(operation,3,rightColumns);arg(operation,4,shared);arg(operation,5,alpha);arg(operation,6,matrix);arg(operation,7,b);arg(operation,8,beta);arg(operation,9,c);check(clEnqueueNDRangeKernel(queue,operation,2,null,new long[]{round16(rightColumns),round16(output)},new long[]{16,16},0,null,null));float[]updated=readFloats(c,result.length);System.arraycopy(updated,0,result,0,result.length);}finally{clReleaseKernel(operation);clReleaseMemObject(b);clReleaseMemObject(c);}}}
+		public void multiply(MatrixTranspose transpose,float alpha,float[]right,int rightColumns,float beta,float[]result){if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared OpenCL FP32 dense dimensions do not conform");int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;if(right==null||right.length!=(long) shared*rightColumns||result==null||result.length!=(long) output*rightColumns)throw new IllegalArgumentException("prepared OpenCL FP32 dense dimensions do not conform");synchronized(OpenClComputeBackend.this){checkOpen();cl_mem b=input(right),c=inputReadWrite(result);cl_kernel operation=kernel("float_blas_gemm");try{arg(operation,0,transpose==MatrixTranspose.TRANSPOSE?1:0);arg(operation,1,0);arg(operation,2,output);arg(operation,3,rightColumns);arg(operation,4,shared);arg(operation,5,alpha);arg(operation,6,matrix);arg(operation,7,b);arg(operation,8,beta);arg(operation,9,c);check(clEnqueueNDRangeKernel(queue,operation,2,null,new long[]{round16(rightColumns),round16(output)},new long[]{16,16},0,null,null));float[]updated=readFloats(c,result.length);System.arraycopy(updated,0,result,0,result.length);}finally{clReleaseKernel(operation);clReleaseMemObject(b);clReleaseMemObject(c);}}}
 		public void close(){synchronized(OpenClComputeBackend.this){if(matrix!=null){clReleaseMemObject(matrix);matrix=null;}}}private void checkOpen(){if(matrix==null)throw new IllegalStateException("prepared OpenCL FP32 dense matrix is closed");}
 	}
 	@Override public PreparedSparseCholesky prepareDcsrpotrf(CsrMatrix matrix,
@@ -476,7 +484,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			} finally { clReleaseKernel(operation);clReleaseMemObject(source); }
 		}
 		@Override public void solveInPlace(double[] right,int columns) {
-			if(columns<1||right==null||right.length!=plan.dimension()*columns)
+			if(columns<1||right==null||right.length!=(long) plan.dimension()*columns)
 				throw new IllegalArgumentException("invalid OpenCL sparse right side");
 			synchronized(OpenClComputeBackend.this){checkOpen();cl_mem source=input(right),work=output(right.length),result=output(right.length);
 				cl_kernel operation=kernel("sparse_dsolve");try{arg(operation,0,factor);arg(operation,1,indices);arg(operation,2,starts);
@@ -520,7 +528,7 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			} finally { clReleaseKernel(operation);clReleaseMemObject(source); }
 		}
 		@Override public void solveInPlace(float[] right,int columns) {
-			if(columns<1||right==null||right.length!=plan.dimension()*columns)
+			if(columns<1||right==null||right.length!=(long) plan.dimension()*columns)
 				throw new IllegalArgumentException("invalid OpenCL FP32 sparse right side");
 			synchronized(OpenClComputeBackend.this){checkOpen();cl_mem source=input(right),work=outputFloats(right.length),result=outputFloats(right.length);
 				cl_kernel operation=kernel("sparse_ssolve");try{arg(operation,0,factor);arg(operation,1,indices);arg(operation,2,starts);
@@ -704,14 +712,14 @@ public final class OpenClComputeBackend implements ComputeBackend {
 	}
 	private static void checkGemv(MatrixTranspose transpose, int rows, int columns,
 			double[] matrix, double[] x, double[] y) {
-		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != rows * columns
+		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != (long) rows * columns
 				|| x == null || x.length != (transpose == MatrixTranspose.NONE ? columns : rows)
 				|| y == null || y.length != (transpose == MatrixTranspose.NONE ? rows : columns))
 			throw new IllegalArgumentException("GEMV dimensions do not conform");
 	}
 	private static void checkGemv(MatrixTranspose transpose, int rows, int columns,
 			float[] matrix, float[] x, float[] y) {
-		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != rows * columns
+		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != (long) rows * columns
 				|| x == null || x.length != (transpose == MatrixTranspose.NONE ? columns : rows)
 				|| y == null || y.length != (transpose == MatrixTranspose.NONE ? rows : columns))
 			throw new IllegalArgumentException("GEMV dimensions do not conform");
@@ -719,39 +727,39 @@ public final class OpenClComputeBackend implements ComputeBackend {
 	private static void checkGemm(MatrixTranspose ta, MatrixTranspose tb, int m, int n, int k,
 			double[] a, double[] b, double[] c) {
 		if (ta == null || tb == null || m < 1 || n < 1 || k < 1 || a == null || b == null || c == null
-				|| a.length != m * k || b.length != k * n || c.length != m * n)
+				|| a.length != (long) m * k || b.length != (long) k * n || c.length != (long) m * n)
 			throw new IllegalArgumentException("GEMM dimensions do not conform");
 	}
 	private static void checkGemm(MatrixTranspose ta, MatrixTranspose tb, int m, int n, int k,
 			float[] a, float[] b, float[] c) {
 		if (ta == null || tb == null || m < 1 || n < 1 || k < 1 || a == null || b == null || c == null
-				|| a.length != m * k || b.length != k * n || c.length != m * n)
+				|| a.length != (long) m * k || b.length != (long) k * n || c.length != (long) m * n)
 			throw new IllegalArgumentException("GEMM dimensions do not conform");
 	}
 	private static void checkSyrk(MatrixTranspose transpose, int dimension, int shared,
 			double[] matrix, double[] result) {
 		if (transpose == null || dimension < 1 || shared < 1 || matrix == null
-				|| matrix.length != dimension * shared || result == null
-				|| result.length != dimension * dimension)
+				|| matrix.length != (long) dimension * shared || result == null
+				|| result.length != (long) dimension * dimension)
 			throw new IllegalArgumentException("SYRK dimensions do not conform");
 	}
 	private static void checkSyrk(MatrixTranspose transpose, int dimension, int shared,
 			float[] matrix, float[] result) {
 		if (transpose == null || dimension < 1 || shared < 1 || matrix == null
-				|| matrix.length != dimension * shared || result == null
-				|| result.length != dimension * dimension)
+				|| matrix.length != (long) dimension * shared || result == null
+				|| result.length != (long) dimension * dimension)
 			throw new IllegalArgumentException("SYRK dimensions do not conform");
 	}
 	private static void checkTriangular(MatrixTriangle triangle, MatrixTranspose transpose,
 			MatrixDiagonal diagonal, int dimension, double[] matrix, double[] vector) {
 		if (triangle == null || transpose == null || diagonal == null || dimension < 1
-				|| matrix == null || matrix.length != dimension * dimension || vector == null
+				|| matrix == null || matrix.length != (long) dimension * dimension || vector == null
 				|| vector.length != dimension) throw new IllegalArgumentException("TRSV dimensions do not conform");
 	}
 	private static void checkTriangular(MatrixTriangle triangle, MatrixTranspose transpose,
 			MatrixDiagonal diagonal, int dimension, float[] matrix, float[] vector) {
 		if (triangle == null || transpose == null || diagonal == null || dimension < 1
-				|| matrix == null || matrix.length != dimension * dimension || vector == null
+				|| matrix == null || matrix.length != (long) dimension * dimension || vector == null
 				|| vector.length != dimension) throw new IllegalArgumentException("TRSV dimensions do not conform");
 	}
 	private static void checkTrsm(MatrixSide side, MatrixTriangle triangle,
@@ -759,8 +767,8 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			double[] matrix, double[] right) {
 		int order = side == MatrixSide.LEFT ? rows : columns;
 		if (side == null || triangle == null || transpose == null || diagonal == null
-				|| rows < 1 || columns < 1 || matrix == null || matrix.length != order * order
-				|| right == null || right.length != rows * columns)
+				|| rows < 1 || columns < 1 || matrix == null || matrix.length != (long) order * order
+				|| right == null || right.length != (long) rows * columns)
 			throw new IllegalArgumentException("TRSM dimensions do not conform");
 	}
 	private static void checkTrsm(MatrixSide side, MatrixTriangle triangle,
@@ -768,8 +776,8 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			float[] matrix, float[] right) {
 		int order = side == MatrixSide.LEFT ? rows : columns;
 		if (side == null || triangle == null || transpose == null || diagonal == null
-				|| rows < 1 || columns < 1 || matrix == null || matrix.length != order * order
-				|| right == null || right.length != rows * columns)
+				|| rows < 1 || columns < 1 || matrix == null || matrix.length != (long) order * order
+				|| right == null || right.length != (long) rows * columns)
 			throw new IllegalArgumentException("TRSM dimensions do not conform");
 	}
 	private static void checkCsrMv(CsrMatrix matrix, double[] x, double[] y) {
@@ -777,8 +785,8 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			throw new IllegalArgumentException("CSR matrix-vector dimensions do not conform");
 	}
 	private static void checkCsrMm(CsrMatrix matrix, double[] right, int columns, double[] result) {
-		if (matrix == null || columns < 1 || right == null || right.length != matrix.columns() * columns
-				|| result == null || result.length != matrix.rows() * columns)
+		if (matrix == null || columns < 1 || right == null || right.length != (long) matrix.columns() * columns
+				|| result == null || result.length != (long) matrix.rows() * columns)
 			throw new IllegalArgumentException("CSR matrix-matrix dimensions do not conform");
 	}
 	private static void checkCsrMv(FloatCsrMatrix matrix, float[] x, float[] y) {
@@ -786,12 +794,12 @@ public final class OpenClComputeBackend implements ComputeBackend {
 			throw new IllegalArgumentException("CSR matrix-vector dimensions do not conform");
 	}
 	private static void checkCsrMm(FloatCsrMatrix matrix, float[] right, int columns, float[] result) {
-		if (matrix == null || columns < 1 || right == null || right.length != matrix.columns() * columns
-				|| result == null || result.length != matrix.rows() * columns)
+		if (matrix == null || columns < 1 || right == null || right.length != (long) matrix.columns() * columns
+				|| result == null || result.length != (long) matrix.rows() * columns)
 			throw new IllegalArgumentException("CSR matrix-matrix dimensions do not conform");
 	}
-	private static void checkDecompositionMatrix(double[]matrix,int rows,int columns){if(rows<1||columns<1||matrix==null||matrix.length!=rows*columns)throw new IllegalArgumentException("invalid decomposition matrix dimensions");for(double value:matrix)if(!Double.isFinite(value))throw new IllegalArgumentException("decomposition matrix must be finite");}
-	private static void checkDecompositionMatrix(float[]matrix,int rows,int columns){if(rows<1||columns<1||matrix==null||matrix.length!=rows*columns)throw new IllegalArgumentException("invalid FP32 decomposition matrix dimensions");for(float value:matrix)if(!Float.isFinite(value))throw new IllegalArgumentException("FP32 decomposition matrix must be finite");}
+	private static void checkDecompositionMatrix(double[]matrix,int rows,int columns){if(rows<1||columns<1||matrix==null||matrix.length!=(long) rows*columns)throw new IllegalArgumentException("invalid decomposition matrix dimensions");for(double value:matrix)if(!Double.isFinite(value))throw new IllegalArgumentException("decomposition matrix must be finite");}
+	private static void checkDecompositionMatrix(float[]matrix,int rows,int columns){if(rows<1||columns<1||matrix==null||matrix.length!=(long) rows*columns)throw new IllegalArgumentException("invalid FP32 decomposition matrix dimensions");for(float value:matrix)if(!Float.isFinite(value))throw new IllegalArgumentException("FP32 decomposition matrix must be finite");}
 	private static void checkSymmetric(double[]matrix,int n){double scale=1;for(double value:matrix)scale=Math.max(scale,Math.abs(value));double tolerance=64*Math.ulp(1.0)*scale;for(int r=0;r<n;r++)for(int c=r+1;c<n;c++)if(Math.abs(matrix[r*n+c]-matrix[c*n+r])>tolerance)throw new IllegalArgumentException("eigenvalue matrix must be symmetric");}
 	private static void checkSymmetric(float[]matrix,int n){float scale=1;for(float value:matrix)scale=Math.max(scale,Math.abs(value));float tolerance=64*Math.ulp(1.0f)*scale;for(int r=0;r<n;r++)for(int c=r+1;c<n;c++)if(Math.abs(matrix[r*n+c]-matrix[c*n+r])>tolerance)throw new IllegalArgumentException("FP32 eigenvalue matrix must be symmetric");}
 	private static int[] shape(double[][] matrix) { if (matrix == null || matrix.length == 0 || matrix[0] == null || matrix[0].length == 0) throw new IllegalArgumentException("matrix must be nonempty");

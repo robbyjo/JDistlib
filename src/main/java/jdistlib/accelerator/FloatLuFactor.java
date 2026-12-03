@@ -8,7 +8,7 @@ public final class FloatLuFactor {
 	private final int[] permutation;
 	private final int determinantSign;
 	public FloatLuFactor(int dimension, float[] packed, int[] permutation, int determinantSign) {
-		if (dimension < 1 || packed == null || packed.length != dimension * dimension
+		if (dimension < 1 || packed == null || packed.length != (long) dimension * dimension
 				|| permutation == null || permutation.length != dimension
 				|| (determinantSign != -1 && determinantSign != 1))
 			throw new IllegalArgumentException("invalid FP32 LU factorization");
@@ -30,7 +30,7 @@ public final class FloatLuFactor {
 		value += (float) Math.log(Math.abs(packed[i * dimension + i])); return value; }
 	public float[] solve(float[] right) { return solve(right, 1); }
 	public float[] solve(float[] right, int columns) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("invalid FP32 LU right side");
 		float[] result = new float[right.length];
 		for (int row = 0; row < dimension; row++)

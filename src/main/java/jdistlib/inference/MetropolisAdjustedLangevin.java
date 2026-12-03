@@ -59,9 +59,10 @@ public final class MetropolisAdjustedLangevin implements Sampler {
 	private static ChainResult finish(ChainAccumulator output, double[] state, double value,
 			int completed, RandomEngine random, SamplingOptions options, double initial,
 			double scale, double acceptance, ChainResult.Status status) {
-		WarmupResult warmup = new WarmupResult(options.warmupIterations(), initial, scale,
-				null, options.warmupIterations() == 0 ? Double.NaN
-				: acceptance / options.warmupIterations());
+		int warmupCompleted = Math.min(completed, options.warmupIterations());
+		WarmupResult warmup = new WarmupResult(warmupCompleted, initial, scale,
+				null, warmupCompleted == 0 ? Double.NaN
+				: acceptance / warmupCompleted);
 		return output.result(state, value, completed, random, warmup, status);
 	}
 }

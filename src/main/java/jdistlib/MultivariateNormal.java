@@ -17,11 +17,14 @@ public final class MultivariateNormal {
 		MultivariateDistributionUtil.Factor factor =
 				MultivariateDistributionUtil.factor(mean, covariance);
 		if (factor == null) return Double.NaN;
-		double quadratic = MultivariateDistributionUtil.quadratic(x, mean, factor);
-		if (Double.isNaN(quadratic)) return Double.NaN;
-		double logDensity = -0.5 * (mean.length * Math.log(2.0 * Math.PI) +
-				factor.logDeterminant + quadratic);
+		double logDensity = logDensity(x, mean, factor);
 		return giveLog ? logDensity : Math.exp(logDensity);
+	}
+
+	static double logDensity(double[] x, double[] mean, MultivariateDistributionUtil.Factor factor) {
+		double quadratic = MultivariateDistributionUtil.quadratic(x, mean, factor);
+		return -0.5 * (mean.length * Math.log(2.0 * Math.PI) +
+				factor.logDeterminant + quadratic);
 	}
 
 	public static double[] random(double[] mean, double[][] covariance,
@@ -37,7 +40,13 @@ public final class MultivariateNormal {
 			RandomEngine random) {
 		if (n < 0) return null;
 		double[][] result = new double[n][];
-		for (int i = 0; i < n; i++) result[i] = random(mean, covariance, random);
+		if (n == 0 || random == null) return result;
+		MultivariateDistributionUtil.Factor factor = MultivariateDistributionUtil.factor(mean, covariance);
+		if (factor == null) return result;
+		for (int i = 0; i < n; i++) {
+			result[i] = MultivariateDistributionUtil.transform(mean, factor,
+					MultivariateDistributionUtil.standardNormal(mean.length, random), 1.0);
+		}
 		return result;
 	}
 

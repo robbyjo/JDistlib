@@ -10,6 +10,7 @@ final class CpuLinearAlgebra {
 	static void daxpy(int count, double alpha, double[] x, int xOffset, int xStride,
 			double[] y, int yOffset, int yStride) {
 		checkRegion(count, x, xOffset, xStride); checkRegion(count, y, yOffset, yStride);
+		if (alpha == 0.0) return;
 		for (int i = 0, xi = xOffset, yi = yOffset; i < count;
 				i++, xi += xStride, yi += yStride) y[yi] = alpha * x[xi] + y[yi];
 	}
@@ -29,10 +30,10 @@ final class CpuLinearAlgebra {
 			double value = Math.abs(x[index]);
 			if (value != 0.0) {
 				if (scale < value) { double ratio = scale / value; sum = 1.0 + sum * ratio * ratio; scale = value; }
-				else { double ratio = value / scale; sum += ratio * ratio; }
+				else { double ratio = value == scale ? 1.0 : value / scale; sum += ratio * ratio; }
 			}
 		}
-		return scale == 0.0 ? 0.0 : scale * Math.sqrt(sum);
+		return scale * Math.sqrt(sum);
 	}
 
 	static void dgemv(MatrixTranspose transpose, int rows, int columns, double alpha,
@@ -61,7 +62,7 @@ final class CpuLinearAlgebra {
 		int rightRows = rightTranspose == MatrixTranspose.NONE ? shared : columns;
 		int rightColumns = rightTranspose == MatrixTranspose.NONE ? columns : shared;
 		checkMatrix(leftRows, leftColumns, left); checkMatrix(rightRows, rightColumns, right);
-		if (result == null || result.length != rows * columns)
+		if (result == null || result.length != (long) rows * columns)
 			throw new IllegalArgumentException("GEMM result dimensions do not conform");
 		for (int row = 0; row < rows; row++) for (int column = 0; column < columns; column++) {
 			double sum = 0.0;
@@ -78,9 +79,16 @@ final class CpuLinearAlgebra {
 	}
 	static void dsyrk(MatrixTranspose transpose,int dimension,int shared,double alpha,double[]matrix,double beta,double[]result){requireTranspose(transpose);checkMatrix(transpose==MatrixTranspose.NONE?dimension:shared,transpose==MatrixTranspose.NONE?shared:dimension,matrix);checkMatrix(dimension,dimension,result);for(int row=0;row<dimension;row++)for(int column=0;column<=row;column++){double sum=0;for(int k=0;k<shared;k++){double left=transpose==MatrixTranspose.NONE?matrix[row*shared+k]:matrix[k*dimension+row],right=transpose==MatrixTranspose.NONE?matrix[column*shared+k]:matrix[k*dimension+column];sum+=left*right;}double value=(alpha == 0 ? 0 : alpha * sum) + (beta == 0 ? 0 : beta * result[row*dimension+column]);result[row*dimension+column]=result[column*dimension+row]=value;}}
 	static void dtrsv(MatrixTriangle triangle,MatrixTranspose transpose,MatrixDiagonal diagonal,int dimension,double[]matrix,double[]vector){checkTriangular(triangle,transpose,diagonal,dimension,matrix,vector);solveTriangular(triangle,transpose,diagonal,dimension,matrix,vector);}
-	static void dtrsm(MatrixSide side,MatrixTriangle triangle,MatrixTranspose transpose,MatrixDiagonal diagonal,int rows,int columns,double alpha,double[]matrix,double[]right){if(side==null||rows<1||columns<1||right==null||right.length!=rows*columns)throw new IllegalArgumentException("invalid TRSM dimensions");int dimension=side==MatrixSide.LEFT?rows:columns;checkTriangular(triangle,transpose,diagonal,dimension,matrix,new double[dimension]);if(side==MatrixSide.LEFT){double[]vector=new double[rows];for(int c=0;c<columns;c++){for(int r=0;r<rows;r++)vector[r]=alpha*right[r*columns+c];solveTriangular(triangle,transpose,diagonal,rows,matrix,vector);for(int r=0;r<rows;r++)right[r*columns+c]=vector[r];}}else{double[]vector=new double[columns];MatrixTranspose reversed=transpose==MatrixTranspose.NONE?MatrixTranspose.TRANSPOSE:MatrixTranspose.NONE;for(int r=0;r<rows;r++){for(int c=0;c<columns;c++)vector[c]=alpha*right[r*columns+c];solveTriangular(triangle,reversed,diagonal,columns,matrix,vector);System.arraycopy(vector,0,right,r*columns,columns);}}}
+	static void dtrsm(MatrixSide side, MatrixTriangle triangle, MatrixTranspose transpose,
+			MatrixDiagonal diagonal, int rows, int columns, double alpha, double[] matrix, double[] right) {
+		int dimension = side == MatrixSide.LEFT ? rows : columns;
+		checkMatrix(dimension, dimension, matrix);
+		checkMatrix(rows, columns, right);
+		CpuAdvancedLinearAlgebra.dtrsm(side, triangle, transpose, diagonal, rows, columns,
+				alpha, matrix, 0, dimension, right, 0, columns);
+	}
 	private static void solveTriangular(MatrixTriangle triangle,MatrixTranspose transpose,MatrixDiagonal diagonal,int n,double[]a,double[]x){boolean lower=(triangle==MatrixTriangle.LOWER)==(transpose==MatrixTranspose.NONE);if(lower){for(int i=0;i<n;i++){double value=x[i];for(int j=0;j<i;j++)value-=(transpose==MatrixTranspose.NONE?a[i*n+j]:a[j*n+i])*x[j];x[i]=diagonal==MatrixDiagonal.UNIT?value:value/a[i*n+i];}}else{for(int i=n-1;i>=0;i--){double value=x[i];for(int j=i+1;j<n;j++)value-=(transpose==MatrixTranspose.NONE?a[i*n+j]:a[j*n+i])*x[j];x[i]=diagonal==MatrixDiagonal.UNIT?value:value/a[i*n+i];}}}
-	private static void checkTriangular(MatrixTriangle triangle,MatrixTranspose transpose,MatrixDiagonal diagonal,int n,double[]a,double[]x){if(triangle==null||transpose==null||diagonal==null||n<1||a==null||a.length!=n*n||x==null||x.length!=n)throw new IllegalArgumentException("invalid triangular solve dimensions");}
+	private static void checkTriangular(MatrixTriangle triangle,MatrixTranspose transpose,MatrixDiagonal diagonal,int n,double[]a,double[]x){if(triangle==null||transpose==null||diagonal==null||n<1||a==null||a.length!=(long) n*n||x==null||x.length!=n)throw new IllegalArgumentException("invalid triangular solve dimensions");}
 
 	static void dcsrmv(double alpha, CsrMatrix matrix, double[] x, double beta, double[] y) {
 		if (matrix == null || x == null || x.length != matrix.columns()
@@ -98,8 +106,8 @@ final class CpuLinearAlgebra {
 	static void dcsrmm(double alpha, CsrMatrix matrix, double[] right,
 			int rightColumns, double beta, double[] result) {
 		if (matrix == null || rightColumns < 1 || right == null
-				|| right.length != matrix.columns() * rightColumns || result == null
-				|| result.length != matrix.rows() * rightColumns)
+				|| right.length != (long) matrix.columns() * rightColumns || result == null
+				|| result.length != (long) matrix.rows() * rightColumns)
 			throw new IllegalArgumentException("CSR matrix-matrix dimensions do not conform");
 		double[] values = matrix.values(); int[] columns = matrix.columnIndices(), starts = matrix.rowStarts();
 		for (int row = 0; row < matrix.rows(); row++) for (int column = 0; column < rightColumns; column++) {
@@ -133,9 +141,7 @@ final class CpuLinearAlgebra {
 		for (int k = 0; k < reflectors; k++) {
 			int selected = k; double selectedNorm = -1.0;
 			for (int column = k; column < columns; column++) {
-				double norm = 0.0; for (int row = k; row < rows; row++) {
-					double value = qr[row * columns + column]; norm += value * value;
-				}
+				double norm = dnrm2(rows - k, qr, k * columns + column, columns);
 				if (norm > selectedNorm) { selectedNorm = norm; selected = column; }
 			}
 			if (selected != k) {
@@ -145,12 +151,15 @@ final class CpuLinearAlgebra {
 				}
 				int value = pivot[k]; pivot[k] = pivot[selected]; pivot[selected] = value;
 			}
-			double norm = dnrm2(rows - k, qr, k * columns + k, columns);
+			double norm = selectedNorm;
 			if (norm == 0.0) { tau[k] = 0.0; continue; }
 			double alpha = qr[k * columns + k], diagonal = -Math.copySign(norm, alpha);
-			tau[k] = (diagonal - alpha) / diagonal;
-			double denominator = alpha - diagonal; qr[k * columns + k] = diagonal;
-			for (int row = k + 1; row < rows; row++) qr[row * columns + k] /= denominator;
+			tau[k] = 1 - alpha / diagonal;
+			qr[k * columns + k] = diagonal;
+			for (int row = k + 1; row < rows; row++) {
+				int at = row * columns + k;
+				qr[at] = -(qr[at] / diagonal) / tau[k];
+			}
 			for (int column = k + 1; column < columns; column++) {
 				double product = qr[k * columns + column];
 				for (int row = k + 1; row < rows; row++)
@@ -340,7 +349,7 @@ final class CpuLinearAlgebra {
 			throw new IllegalArgumentException("invalid strided vector region");
 	}
 	private static void checkMatrix(int rows, int columns, double[] matrix) {
-		if (rows < 1 || columns < 1 || matrix == null || matrix.length != rows * columns)
+		if (rows < 1 || columns < 1 || matrix == null || matrix.length != (long) rows * columns)
 			throw new IllegalArgumentException("invalid row-major matrix dimensions");
 	}
 	private static void requireTranspose(MatrixTranspose transpose) {

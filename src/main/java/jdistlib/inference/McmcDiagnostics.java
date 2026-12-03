@@ -32,6 +32,7 @@ public final class McmcDiagnostics {
 			withinSuper += withinChain + betweenChain;
 		}
 		withinSuper /= groups.size(); double betweenSuper = sampleVariance(superMeans, mean(superMeans));
+		if (withinSuper == 0.0 && betweenSuper > 0.0) return Double.POSITIVE_INFINITY;
 		if (!(withinSuper > 0.0) || !Double.isFinite(withinSuper)) return Double.NaN;
 		return Math.sqrt(Math.max(1.0, 1.0 + betweenSuper / withinSuper));
 	}
@@ -39,8 +40,9 @@ public final class McmcDiagnostics {
 	/** Rank-normalized and folded nested R-hat, matching the robust ordinary diagnostic. */
 	public static double nestedRankNormalizedRHat(double[][] chains, int[] superchainIds) {
 		validateNested(chains, superchainIds); double[] pooled = flatten(chains);
-		double median = quantile(pooled, 0.5);
-		return Math.max(nestedRHat(rankNormalize(chains), superchainIds),
+		Arrays.sort(pooled);
+		double median = sortedQuantile(pooled, 0.5);
+		return combinedRHat(nestedRHat(rankNormalize(chains), superchainIds),
 				nestedRHat(rankNormalize(fold(chains, median)), superchainIds));
 	}
 
@@ -50,7 +52,7 @@ public final class McmcDiagnostics {
 		int draws = -1; for (double[] chain : chains) {
 			if (chain == null || chain.length == 0 || (draws >= 0 && chain.length != draws))
 				throw new IllegalArgumentException("nested R-hat requires rectangular, nonempty chains");
-			draws = chain.length; for (double value : chain) if (!Double.isFinite(value)) return;
+			draws = chain.length;
 		}
 		Map<Integer, List<Integer>> groups = groups(ids); if (groups.size() < 2)
 			throw new IllegalArgumentException("at least two superchains are required");
@@ -72,6 +74,7 @@ public final class McmcDiagnostics {
 	public static McmcDiagnosticReport analyze(ChainResult... chains) {
 		if (chains == null || chains.length == 0)
 			throw new IllegalArgumentException("at least one chain is required");
+		if (chains[0] == null) throw new IllegalArgumentException("a chain is required");
 		int dimension = chains[0].dimension();
 		String[] names = new String[dimension];
 		for (int i = 0; i < dimension; i++) names[i] = "state[" + i + "]";
@@ -81,6 +84,7 @@ public final class McmcDiagnostics {
 	public static McmcDiagnosticReport analyze(String[] names, ChainResult... chains) {
 		if (chains == null || chains.length == 0 || names == null)
 			throw new IllegalArgumentException("names and chains are required");
+		if (chains[0] == null) throw new IllegalArgumentException("a chain is required");
 		int dimension = chains[0].dimension();
 		if (names.length != dimension) throw new IllegalArgumentException("one name is required per coordinate");
 		int draws = Integer.MAX_VALUE;
@@ -97,19 +101,21 @@ public final class McmcDiagnostics {
 			double[] pooled = flatten(values);
 			double mean = mean(pooled);
 			double sd = standardDeviation(pooled, mean);
-			double median = quantile(pooled, 0.5);
-			double lower = quantile(pooled, 0.025);
-			double upper = quantile(pooled, 0.975);
-			double[][] ranks = rankNormalize(split(values));
+			Arrays.sort(pooled);
+			double median = sortedQuantile(pooled, 0.5);
+			double lower = sortedQuantile(pooled, 0.025);
+			double upper = sortedQuantile(pooled, 0.975);
+			double[][] splitValues = split(values);
+			double[][] ranks = rankNormalize(splitValues);
 			double rHat = chains.length < 2 ? Double.NaN
-					: Math.max(rHat(ranks), rHat(rankNormalize(split(fold(values, median)))));
+					: combinedRHat(rHat(ranks), rHat(rankNormalize(fold(splitValues, median))));
 			double bulkEss = effectiveSampleSize(ranks);
-			double lowThreshold = quantile(pooled, 0.05);
-			double highThreshold = quantile(pooled, 0.95);
-			double tailEss = Math.min(effectiveSampleSize(split(indicator(values, lowThreshold, true))),
-					effectiveSampleSize(split(indicator(values, highThreshold, true))));
-			double mcse = sd / Math.sqrt(effectiveSampleSize(split(values)));
-			boolean reliable = (Double.isNaN(rHat) || rHat < 1.01)
+			double lowThreshold = sortedQuantile(pooled, 0.05);
+			double highThreshold = sortedQuantile(pooled, 0.95);
+			double tailEss = Math.min(effectiveSampleSize(indicator(splitValues, lowThreshold, true)),
+					effectiveSampleSize(indicator(splitValues, highThreshold, true)));
+			double mcse = sd / Math.sqrt(effectiveSampleSize(splitValues));
+			boolean reliable = (chains.length == 1 || rHat < 1.01)
 					&& bulkEss >= 100.0 && tailEss >= 100.0;
 			if (!reliable) warnings.add(names[coordinate]
 					+ " has insufficient convergence or effective sample size");
@@ -305,18 +311,15 @@ public final class McmcDiagnostics {
 				return Double.compare(pooled[first], pooled[second]);
 			}
 		});
-		double[] ranks = new double[pooled.length];
+		double[][] result = new double[m][n];
 		for (int start = 0; start < order.length;) {
 			int end = start + 1;
 			while (end < order.length && pooled[order[start]] == pooled[order[end]]) end++;
-			double rank = 0.5 * (start + end - 1) + 1.0;
-			for (int i = start; i < end; i++) ranks[order[i]] = rank;
+			double rank = 0.5 * (start + (double) end + 1.0);
+			double probability = (rank - 0.375) / (order.length + 0.25);
+			double normalized = Normal.quantile(probability, 0.0, 1.0, true, false);
+			for (int i = start; i < end; i++) result[order[i] / n][order[i] % n] = normalized;
 			start = end;
-		}
-		double[][] result = new double[m][n];
-		for (int i = 0; i < ranks.length; i++) {
-			double probability = (ranks[i] - 0.375) / (ranks.length + 0.25);
-			result[i / n][i % n] = Normal.quantile(probability, 0.0, 1.0, true, false);
 		}
 		return result;
 	}
@@ -363,8 +366,11 @@ public final class McmcDiagnostics {
 		for (double value : values) result += (value - mean) * (value - mean);
 		return Math.sqrt(result / Math.max(1.0, values.length - 1.0));
 	}
-	private static double quantile(double[] values, double probability) {
-		double[] sorted = values.clone(); Arrays.sort(sorted);
+	private static double combinedRHat(double rank, double folded) {
+		// Folding equidistant atoms about their median can yield one constant value.
+		return Double.isNaN(folded) ? rank : Math.max(rank, folded);
+	}
+	private static double sortedQuantile(double[] sorted, double probability) {
 		double index = probability * (sorted.length - 1.0);
 		int lower = (int) Math.floor(index);
 		int upper = Math.min(sorted.length - 1, lower + 1);

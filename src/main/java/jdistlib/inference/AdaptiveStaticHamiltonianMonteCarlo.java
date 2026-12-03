@@ -80,7 +80,7 @@ public final class AdaptiveStaticHamiltonianMonteCarlo {
 			result[chain] = new HamiltonianSupport.Point(positions[chain], momenta[chain], gradients[chain], values[chain]); }
 		return result;
 	}
-	private static int[] candidates(int maximum) { List<Integer> values = new ArrayList<Integer>(); for (int value = 1; value < maximum; value *= 2) values.add(value);
+	private static int[] candidates(int maximum) { List<Integer> values = new ArrayList<Integer>(); for (long value = 1; value < maximum; value *= 2) values.add((int) value);
 		if (values.isEmpty() || values.get(values.size() - 1) != maximum) values.add(maximum); int[] result = new int[values.size()]; for (int i = 0; i < result.length; i++) result[i] = values.get(i); return result; }
 	private static int chooseCandidate(int iteration, double[] scores, int[] visits) { if (iteration < scores.length) return iteration;
 		double log = Math.log(iteration + 1.0), bestScore = Double.NEGATIVE_INFINITY; int result = 0; for (int i = 0; i < scores.length; i++) {

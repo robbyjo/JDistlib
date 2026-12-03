@@ -9,8 +9,8 @@
 package jdistlib.disttest;
 
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.TreeSet;
+import java.util.function.DoubleUnaryOperator;
 
 /** FDR procedures that exploit known heterogeneous discrete null CDFs. */
 public final class DiscreteFdr {
@@ -49,13 +49,8 @@ public final class DiscreteFdr {
 			DiscretePValueDistribution[] nullDistributions, double level) {
 		Inputs inputs = validate(pValues, nullDistributions, level);
 		double[] critical = new double[inputs.count];
-		for (int rank = 1; rank <= inputs.count; rank++) {
-			double boundary = level * rank / inputs.count;
-			for (double point : inputs.jointSupport) {
-				if (sdTransform(point, nullDistributions) <= boundary)
-					critical[rank - 1] = point;
-			}
-		}
+		fillCriticalValues(inputs, level, 1.0, critical, critical.length,
+				point -> sdTransform(point, nullDistributions));
 		return decide(pValues, critical, false);
 	}
 
@@ -67,22 +62,33 @@ public final class DiscreteFdr {
 			DiscretePValueDistribution[] nullDistributions, double level) {
 		Inputs inputs = validate(pValues, nullDistributions, level);
 		double tauM = 0.0;
-		for (double point : inputs.jointSupport)
-			if (sdTransform(point, nullDistributions) <= level) tauM = point;
+		for (double point : inputs.jointSupport) {
+			if (sdTransform(point, nullDistributions) > level) break;
+			tauM = point;
+		}
 		double[] denominators = new double[inputs.count];
 		for (int i = 0; i < inputs.count; i++)
 			denominators[i] = 1.0 - nullDistributions[i].cdf(tauM);
 		double[] critical = new double[inputs.count];
 		critical[inputs.count - 1] = tauM;
-		for (int rank = 1; rank < inputs.count; rank++) {
-			double boundary = level * rank / inputs.count;
-			for (double point : inputs.jointSupport) {
-				if (point > tauM) break;
-				if (suTransform(point, nullDistributions, denominators) <= boundary)
-					critical[rank - 1] = point;
-			}
-		}
+		fillCriticalValues(inputs, level, tauM, critical, critical.length - 1,
+				point -> suTransform(point, nullDistributions, denominators));
 		return decide(pValues, critical, true);
+	}
+
+	// Both the transform and the rank boundaries are nondecreasing.
+	private static void fillCriticalValues(Inputs inputs, double level, double maximum,
+			double[] critical, int ranks, DoubleUnaryOperator transform) {
+		int rank = 0;
+		double previous = 0.0;
+		for (double point : inputs.jointSupport) {
+			if (rank == ranks || point > maximum) break;
+			double value = transform.applyAsDouble(point);
+			while (rank < ranks && value > level * (rank + 1) / inputs.count)
+				critical[rank++] = previous;
+			previous = point;
+		}
+		Arrays.fill(critical, rank, ranks, previous);
 	}
 
 	private static double sdTransform(double point,
@@ -110,25 +116,18 @@ public final class DiscreteFdr {
 
 	private static Result decide(double[] pValues, double[] critical,
 			boolean stepUp) {
-		Integer[] order = new Integer[pValues.length];
-		for (int i = 0; i < order.length; i++) order[i] = i;
-		Arrays.sort(order, new Comparator<Integer>() {
-			@Override public int compare(Integer left, Integer right) {
-				int comparison = Double.compare(pValues[left], pValues[right]);
-				return comparison != 0 ? comparison : Integer.compare(left, right);
-			}
-		});
+		double[] sorted = pValues.clone();
+		Arrays.sort(sorted);
 		int count = 0;
 		if (stepUp) {
-			for (int rank = 0; rank < order.length; rank++)
-				if (pValues[order[rank]] <= critical[rank]) count = rank + 1;
+			for (int rank = 0; rank < sorted.length; rank++)
+				if (sorted[rank] <= critical[rank]) count = rank + 1;
 		} else {
-			while (count < order.length
-					&& pValues[order[count]] <= critical[count]) count++;
+			while (count < sorted.length && sorted[count] <= critical[count]) count++;
 		}
 		boolean[] rejected = new boolean[pValues.length];
-		for (int rank = 0; rank < count; rank++) rejected[order[rank]] = true;
-		double threshold = count == 0 ? Double.NaN : pValues[order[count - 1]];
+		double threshold = count == 0 ? Double.NaN : sorted[count - 1];
+		for (int i = 0; i < pValues.length; i++) rejected[i] = pValues[i] <= threshold;
 		return new Result(rejected, critical, threshold);
 	}
 

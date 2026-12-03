@@ -38,6 +38,8 @@ public class Rayleigh extends GenericDistribution {
     public static final double cumulative(double x, double scale, boolean lower, boolean logP) {
         if (!(scale > 0.0) || !Double.isFinite(scale) || Double.isNaN(x)) return Double.NaN;
         double z = max(x, 0.0) / scale;
+        if (lower && logP && z < 1e-8)
+            return x <= 0.0 ? Double.NEGATIVE_INFINITY : 2.0 * (log(x) - log(scale)) - log(2.0);
         return TailMath.probability(-0.5 * z * z, !lower, logP);
     }
     public static final double quantile(double p, double scale, boolean lower) {
@@ -45,7 +47,10 @@ public class Rayleigh extends GenericDistribution {
     }
     public static final double quantile(double p, double scale, boolean lower, boolean logP) {
         if (!(scale > 0.0) || !Double.isFinite(scale)) return Double.NaN;
-        return scale * sqrt(-2.0 * TailMath.logLower(p, !lower, logP));
+        if (lower && logP && p < -36.0)
+            return exp(log(scale) + 0.5 * (log(2.0) + p));
+        double rate = -TailMath.logLower(p, !lower, logP);
+        return scale * (sqrt(rate) * sqrt(2.0));
     }
     public static final double random(double scale, RandomEngine random) {
         return quantile(random.nextDouble(), scale, false, false);

@@ -34,7 +34,8 @@ public class QMatrixUtils {
 			rows = X.length,
 			m = Y.length,
 			cols = Y[0].length;
-		assert (m == X.length);
+		requireColumns(X, m);
+		requireColumns(Y, cols);
 		double[][] result = new double[rows][cols];
 	
 		for (int i = 0; i < rows; i++)
@@ -63,7 +64,8 @@ public class QMatrixUtils {
 			rows = X.length,
 			m = Y[0].length,
 			cols = Y.length;
-		assert (m == X.length);
+		requireColumns(X, m);
+		requireColumns(Y, m);
 		double[][] result = new double[rows][cols];
 	
 		for (int i = 0; i < rows; i++)
@@ -94,7 +96,9 @@ public class QMatrixUtils {
 			rows = X[0].length,
 			m = Y.length,
 			cols = Y[0].length;
-		assert (m == X.length);
+		if (m != X.length) throw new IllegalArgumentException("matrix row counts must match");
+		requireColumns(X, rows);
+		requireColumns(Y, cols);
 		double[][] result = new double[rows][cols];
 	
 		for (int i = 0; i < rows; i++)
@@ -107,4 +111,11 @@ public class QMatrixUtils {
 			}
 		return result;
 	}
+	private static void requireColumns(double[][] matrix, int columns) {
+		for (double[] row : matrix) {
+			if (row == null || row.length != columns)
+				throw new IllegalArgumentException("matrix dimensions do not conform");
+		}
+	}
+
 }

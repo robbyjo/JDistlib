@@ -47,6 +47,11 @@ public final class MultivariateStudentT {
 		MultivariateDistributionUtil.Factor factor =
 				MultivariateDistributionUtil.factor(location, scale);
 		if (factor == null || random == null) return null;
+		return draw(location, factor, degreesOfFreedom, random);
+	}
+
+	private static double[] draw(double[] location, MultivariateDistributionUtil.Factor factor,
+			double degreesOfFreedom, RandomEngine random) {
 		double chiSquare = ChiSquare.random(degreesOfFreedom, random);
 		return MultivariateDistributionUtil.transform(location, factor,
 				MultivariateDistributionUtil.standardNormal(location.length, random),
@@ -57,8 +62,10 @@ public final class MultivariateStudentT {
 			double degreesOfFreedom, RandomEngine random) {
 		if (n < 0) return null;
 		double[][] result = new double[n][];
-		for (int i = 0; i < n; i++)
-			result[i] = random(location, scale, degreesOfFreedom, random);
+		if (n == 0 || random == null || !(degreesOfFreedom > 0.0) || !Double.isFinite(degreesOfFreedom)) return result;
+		MultivariateDistributionUtil.Factor factor = MultivariateDistributionUtil.factor(location, scale);
+		if (factor == null) return result;
+		for (int i = 0; i < n; i++) result[i] = draw(location, factor, degreesOfFreedom, random);
 		return result;
 	}
 

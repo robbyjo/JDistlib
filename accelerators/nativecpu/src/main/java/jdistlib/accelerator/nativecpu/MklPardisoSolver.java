@@ -266,11 +266,11 @@ final class MklPardisoSolver {
 		int result = 0; for (Map<?, ?> row : rows) result += row.size(); return result;
 	}
 	private static void checkRight(double[] right, int columns, int dimension) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("invalid oneMKL sparse right side");
 	}
 	private static void checkRight(float[] right, int columns, int dimension) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("invalid oneMKL FP32 sparse right side");
 	}
 	private static double[] toColumnMajor(double[] input, int rows, int columns) {

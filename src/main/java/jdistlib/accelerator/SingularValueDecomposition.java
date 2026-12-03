@@ -11,8 +11,8 @@ public final class SingularValueDecomposition {
 			double[] left, double[] rightTransposed) {
 		int count = Math.min(rows, columns);
 		if (rows < 1 || columns < 1 || singularValues == null || singularValues.length != count
-				|| left == null || left.length != rows * count || rightTransposed == null
-				|| rightTransposed.length != count * columns)
+				|| left == null || left.length != (long) rows * count || rightTransposed == null
+				|| rightTransposed.length != (long) count * columns)
 			throw new IllegalArgumentException("invalid thin SVD dimensions");
 		this.rows = rows; this.columns = columns; components = count;
 		this.singularValues = singularValues.clone(); this.left = left.clone();

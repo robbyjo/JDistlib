@@ -94,14 +94,14 @@ public final class CudaComputeBackend implements ComputeBackend {
 			+ "if(blockIdx.x==0&&threadIdx.x==0){double s=0;for(int i=0;i<n;i++)s+=x[xo+i*xs]*y[yo+i*ys];out[0]=s;}}"
 			+ "extern \"C\" __global__ void blas_nrm2(int n,const double*x,int xo,int xs,double*out){"
 			+ "if(blockIdx.x==0&&threadIdx.x==0){double scale=0,sum=1;for(int i=0;i<n;i++){double v=fabs(x[xo+i*xs]);"
-			+ "if(v!=0){if(scale<v){double r=scale/v;sum=1+sum*r*r;scale=v;}else{double r=v/scale;sum+=r*r;}}}out[0]=scale==0?0:scale*sqrt(sum);}}"
+			+ "if(v!=0){if(scale<v){double r=scale/v;sum=1+sum*r*r;scale=v;}else{double r=v==scale?1:v/scale;sum+=r*r;}}}out[0]=scale*sqrt(sum);}}"
 			+ "extern \"C\" __global__ void blas_gemv(int tr,int rows,int cols,double alpha,const double*a,const double*x,double beta,double*y){"
 			+ "int i=blockIdx.x*blockDim.x+threadIdx.x,output=tr?cols:rows,input=tr?rows:cols;if(i<output){double s=0;"
 			+ "for(int j=0;j<input;j++)s+=(tr?a[j*cols+i]:a[i*cols+j])*x[j];y[i]=(alpha==0?0:alpha*s)+(beta==0?0:beta*y[i]);}}"
 			+ "extern \"C\" __global__ void blas_gemm(int ta,int tb,int m,int n,int k,double alpha,const double*a,const double*b,double beta,double*c){"
 			+ "int row=blockIdx.y*blockDim.y+threadIdx.y,col=blockIdx.x*blockDim.x+threadIdx.x;if(row<m&&col<n){double s=0;"
 			+ "for(int q=0;q<k;q++)s+=(ta?a[q*m+row]:a[row*k+q])*(tb?b[col*k+q]:b[q*n+col]);int z=row*n+col;c[z]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[z]);}}"
-			+ "extern \"C\" __global__ void blas_syrk(int tr,int n,int k,double alpha,const double*a,double beta,double*c){int row=blockIdx.y*blockDim.y+threadIdx.y,col=blockIdx.x*blockDim.x+threadIdx.x;if(row<n&&col<n){double s=0;for(int q=0;q<k;q++)s+=(tr?a[q*n+row]:a[row*k+q])*(tr?a[q*n+col]:a[col*k+q]);c[row*n+col]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[row*n+col]);}}"
+			+ "extern \"C\" __global__ void blas_syrk(int tr,int n,int k,double alpha,const double*a,double beta,double*c){int row=blockIdx.y*blockDim.y+threadIdx.y,col=blockIdx.x*blockDim.x+threadIdx.x;if(row<n&&col<=row){double s=0;for(int q=0;q<k;q++)s+=(tr?a[q*n+row]:a[row*k+q])*(tr?a[q*n+col]:a[col*k+q]);c[col*n+row]=c[row*n+col]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[row*n+col]);}}"
 			+ "extern \"C\" __global__ void blas_trsv(int lower,int tr,int unit,int n,const double*a,double*x){if(blockIdx.x||threadIdx.x)return;int effective=tr?!lower:lower;for(int step=0;step<n;step++){int i=effective?step:n-1-step;double v=x[i];if(effective){for(int j=0;j<i;j++)v-=(tr?a[j*n+i]:a[i*n+j])*x[j];}else{for(int j=i+1;j<n;j++)v-=(tr?a[j*n+i]:a[i*n+j])*x[j];}x[i]=unit?v:v/a[i*n+i];}}"
 			+ "extern \"C\" __global__ void blas_trsm(int side,int lower,int tr,int unit,int rows,int cols,double alpha,const double*a,double*b){int vector=blockIdx.x*blockDim.x+threadIdx.x,count=side?rows:cols,n=side?cols:rows;if(vector>=count)return;if(!side){int effective=tr?!lower:lower;for(int i=0;i<n;i++)b[i*cols+vector]*=alpha;for(int step=0;step<n;step++){int i=effective?step:n-1-step;double v=b[i*cols+vector];if(effective){for(int j=0;j<i;j++)v-=(tr?a[j*n+i]:a[i*n+j])*b[j*cols+vector];}else{for(int j=i+1;j<n;j++)v-=(tr?a[j*n+i]:a[i*n+j])*b[j*cols+vector];}b[i*cols+vector]=unit?v:v/a[i*n+i];}}else{int effective=tr?!lower:lower;for(int j=0;j<n;j++)b[vector*cols+j]*=alpha;for(int step=0;step<n;step++){int j=effective?n-1-step:step;double v=b[vector*cols+j];if(effective){for(int k=j+1;k<n;k++)v-=b[vector*cols+k]*(tr?a[j*n+k]:a[k*n+j]);}else{for(int k=0;k<j;k++)v-=b[vector*cols+k]*(tr?a[j*n+k]:a[k*n+j]);}b[vector*cols+j]=unit?v:v/a[j*n+j];}}}"
 			+ "extern \"C\" __global__ void csr_mv(int rows,double alpha,const double*v,const int*ci,const int*rs,const double*x,double beta,double*y){"
@@ -115,14 +115,14 @@ public final class CudaComputeBackend implements ComputeBackend {
 			+ "if(blockIdx.x==0&&threadIdx.x==0){float s=0;for(int i=0;i<n;i++)s+=x[xo+i*xs]*y[yo+i*ys];out[0]=s;}}"
 			+ "extern \"C\" __global__ void float_blas_nrm2(int n,const float*x,int xo,int xs,float*out){"
 			+ "if(blockIdx.x==0&&threadIdx.x==0){float scale=0,sum=1;for(int i=0;i<n;i++){float v=fabsf(x[xo+i*xs]);"
-			+ "if(v!=0){if(scale<v){float r=scale/v;sum=1+sum*r*r;scale=v;}else{float r=v/scale;sum+=r*r;}}}out[0]=scale==0?0:scale*sqrtf(sum);}}"
+			+ "if(v!=0){if(scale<v){float r=scale/v;sum=1+sum*r*r;scale=v;}else{float r=v==scale?1:v/scale;sum+=r*r;}}}out[0]=scale*sqrtf(sum);}}"
 			+ "extern \"C\" __global__ void float_blas_gemv(int tr,int rows,int cols,float alpha,const float*a,const float*x,float beta,float*y){"
 			+ "int i=blockIdx.x*blockDim.x+threadIdx.x,output=tr?cols:rows,input=tr?rows:cols;if(i<output){float s=0;"
 			+ "for(int j=0;j<input;j++)s+=(tr?a[j*cols+i]:a[i*cols+j])*x[j];y[i]=(alpha==0?0:alpha*s)+(beta==0?0:beta*y[i]);}}"
 			+ "extern \"C\" __global__ void float_blas_gemm(int ta,int tb,int m,int n,int k,float alpha,const float*a,const float*b,float beta,float*c){"
 			+ "int row=blockIdx.y*blockDim.y+threadIdx.y,col=blockIdx.x*blockDim.x+threadIdx.x;if(row<m&&col<n){float s=0;"
 			+ "for(int q=0;q<k;q++)s+=(ta?a[q*m+row]:a[row*k+q])*(tb?b[col*k+q]:b[q*n+col]);int z=row*n+col;c[z]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[z]);}}"
-			+ "extern \"C\" __global__ void float_blas_syrk(int tr,int n,int k,float alpha,const float*a,float beta,float*c){int row=blockIdx.y*blockDim.y+threadIdx.y,col=blockIdx.x*blockDim.x+threadIdx.x;if(row<n&&col<n){float s=0;for(int q=0;q<k;q++)s+=(tr?a[q*n+row]:a[row*k+q])*(tr?a[q*n+col]:a[col*k+q]);c[row*n+col]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[row*n+col]);}}"
+			+ "extern \"C\" __global__ void float_blas_syrk(int tr,int n,int k,float alpha,const float*a,float beta,float*c){int row=blockIdx.y*blockDim.y+threadIdx.y,col=blockIdx.x*blockDim.x+threadIdx.x;if(row<n&&col<=row){float s=0;for(int q=0;q<k;q++)s+=(tr?a[q*n+row]:a[row*k+q])*(tr?a[q*n+col]:a[col*k+q]);c[col*n+row]=c[row*n+col]=(alpha==0?0:alpha*s)+(beta==0?0:beta*c[row*n+col]);}}"
 			+ "extern \"C\" __global__ void float_blas_trsv(int lower,int tr,int unit,int n,const float*a,float*x){if(blockIdx.x||threadIdx.x)return;int effective=tr?!lower:lower;for(int step=0;step<n;step++){int i=effective?step:n-1-step;float v=x[i];if(effective){for(int j=0;j<i;j++)v-=(tr?a[j*n+i]:a[i*n+j])*x[j];}else{for(int j=i+1;j<n;j++)v-=(tr?a[j*n+i]:a[i*n+j])*x[j];}x[i]=unit?v:v/a[i*n+i];}}"
 			+ "extern \"C\" __global__ void float_blas_trsm(int side,int lower,int tr,int unit,int rows,int cols,float alpha,const float*a,float*b){int vector=blockIdx.x*blockDim.x+threadIdx.x,count=side?rows:cols,n=side?cols:rows;if(vector>=count)return;if(!side){int effective=tr?!lower:lower;for(int i=0;i<n;i++)b[i*cols+vector]*=alpha;for(int step=0;step<n;step++){int i=effective?step:n-1-step;float v=b[i*cols+vector];if(effective){for(int j=0;j<i;j++)v-=(tr?a[j*n+i]:a[i*n+j])*b[j*cols+vector];}else{for(int j=i+1;j<n;j++)v-=(tr?a[j*n+i]:a[i*n+j])*b[j*cols+vector];}b[i*cols+vector]=unit?v:v/a[i*n+i];}}else{int effective=tr?!lower:lower;for(int j=0;j<n;j++)b[vector*cols+j]*=alpha;for(int step=0;step<n;step++){int j=effective?n-1-step:step;float v=b[vector*cols+j];if(effective){for(int k=j+1;k<n;k++)v-=b[vector*cols+k]*(tr?a[j*n+k]:a[k*n+j]);}else{for(int k=0;k<j;k++)v-=b[vector*cols+k]*(tr?a[j*n+k]:a[k*n+j]);}b[vector*cols+j]=unit?v:v/a[j*n+j];}}}"
 			+ "extern \"C\" __global__ void float_csr_mv(int rows,float alpha,const float*v,const int*ci,const int*rs,const float*x,float beta,float*y){"
@@ -141,7 +141,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 			+ "template<class T> __device__ void decomp_potrf(const T*a,T*l,int n,int*info){*info=0;for(int i=0;i<n*n;i++)l[i]=0;for(int r=0;r<n;r++)for(int c=0;c<=r;c++){T s=a[r*n+c];for(int k=0;k<c;k++)s-=l[r*n+k]*l[c*n+k];if(r==c){if(!(s>0)){*info=r+1;return;}l[r*n+c]=sqrt(s);}else l[r*n+c]=s/l[c*n+c];}}"
 			+ "template<class T> __device__ T decomp_norm(const T*a,int rows,int cols,int col){T scale=0,sum=1;for(int r=0;r<rows;r++){T v=decomp_abs(a[r*cols+col]);if(v!=0){if(scale<v){T q=scale/v;sum=1+sum*q*q;scale=v;}else{T q=v/scale;sum+=q*q;}}}return scale==0?0:scale*sqrt(sum);}"
 			+ "template<class T> __device__ void decomp_swapcols(T*a,int rows,int cols,int p,int q){for(int r=0;r<rows;r++){T v=a[r*cols+p];a[r*cols+p]=a[r*cols+q];a[r*cols+q]=v;}}"
-			+ "template<class T> __device__ void decomp_qr(T*qr,T*tau,int*pivot,int rows,int cols){int count=rows<cols?rows:cols;for(int i=0;i<cols;i++)pivot[i]=i;for(int k=0;k<count;k++){int selected=k;T best=-1;for(int c=k;c<cols;c++){T norm=0;for(int r=k;r<rows;r++){T v=qr[r*cols+c];norm+=v*v;}if(norm>best){best=norm;selected=c;}}if(selected!=k){decomp_swapcols(qr,rows,cols,k,selected);int p=pivot[k];pivot[k]=pivot[selected];pivot[selected]=p;}T scale=0,sum=1;for(int r=k;r<rows;r++){T v=decomp_abs(qr[r*cols+k]);if(v!=0){if(scale<v){T q=scale/v;sum=1+sum*q*q;scale=v;}else{T q=v/scale;sum+=q*q;}}}T norm=scale==0?0:scale*sqrt(sum);if(norm==0){tau[k]=0;continue;}T alpha=qr[k*cols+k],diagonal=alpha<0?norm:-norm;tau[k]=(diagonal-alpha)/diagonal;T denominator=alpha-diagonal;qr[k*cols+k]=diagonal;for(int r=k+1;r<rows;r++)qr[r*cols+k]/=denominator;for(int c=k+1;c<cols;c++){T product=qr[k*cols+c];for(int r=k+1;r<rows;r++)product+=qr[r*cols+k]*qr[r*cols+c];product*=tau[k];qr[k*cols+c]-=product;for(int r=k+1;r<rows;r++)qr[r*cols+c]-=qr[r*cols+k]*product;}}}"
+			+ "template<class T> __device__ void decomp_qr(T*qr,T*tau,int*pivot,int rows,int cols){int count=rows<cols?rows:cols;for(int i=0;i<cols;i++)pivot[i]=i;for(int k=0;k<count;k++){int selected=k;T best=-1;for(int c=k;c<cols;c++){T norm=decomp_norm(qr+k*cols,rows-k,cols,c);if(norm>best){best=norm;selected=c;}}if(selected!=k){decomp_swapcols(qr,rows,cols,k,selected);int p=pivot[k];pivot[k]=pivot[selected];pivot[selected]=p;}T norm=best;if(norm==0){tau[k]=0;continue;}T alpha=qr[k*cols+k],diagonal=alpha<0?norm:-norm;tau[k]=1-alpha/diagonal;qr[k*cols+k]=diagonal;for(int r=k+1;r<rows;r++){int at=r*cols+k;qr[at]=-(qr[at]/diagonal)/tau[k];}for(int c=k+1;c<cols;c++){T product=qr[k*cols+c];for(int r=k+1;r<rows;r++)product+=qr[r*cols+k]*qr[r*cols+c];product*=tau[k];qr[k*cols+c]-=product;for(int r=k+1;r<rows;r++)qr[r*cols+c]-=qr[r*cols+k]*product;}}}"
 			+ "template<class T> __device__ void decomp_eigen(T*a,T*values,T*vectors,int n,T eps,int*info){*info=0;for(int i=0;i<n*n;i++)vectors[i]=0;for(int i=0;i<n;i++)vectors[i*n+i]=1;int maximum=8*n>32?8*n:32;for(int sweep=0;sweep<maximum;sweep++){bool changed=false;for(int p=0;p<n-1;p++)for(int q=p+1;q<n;q++){T apq=a[p*n+q],threshold=eps*(decomp_abs(a[p*n+p])+decomp_abs(a[q*n+q])+1);if(decomp_abs(apq)<=threshold)continue;changed=true;T app=a[p*n+p],aqq=a[q*n+q],tau=(aqq-app)/(2*apq),t=(tau<0?-1:1)/(decomp_abs(tau)+decomp_hypot((T)1,tau)),c=1/decomp_hypot((T)1,t),s=t*c;for(int k=0;k<n;k++)if(k!=p&&k!=q){T akp=a[k*n+p],akq=a[k*n+q],np=c*akp-s*akq,nq=s*akp+c*akq;a[k*n+p]=a[p*n+k]=np;a[k*n+q]=a[q*n+k]=nq;}a[p*n+p]=c*c*app-2*s*c*apq+s*s*aqq;a[q*n+q]=s*s*app+2*s*c*apq+c*c*aqq;a[p*n+q]=a[q*n+p]=0;for(int r=0;r<n;r++){T vp=vectors[r*n+p],vq=vectors[r*n+q];vectors[r*n+p]=c*vp-s*vq;vectors[r*n+q]=s*vp+c*vq;}}if(!changed)break;if(sweep+1==maximum){*info=1;return;}}for(int i=0;i<n;i++)values[i]=a[i*n+i];for(int i=0;i<n-1;i++){int selected=i;for(int j=i+1;j<n;j++)if(values[j]<values[selected])selected=j;if(selected!=i){T z=values[i];values[i]=values[selected];values[selected]=z;decomp_swapcols(vectors,n,n,i,selected);}}for(int c=0;c<n;c++){int largest=0;for(int r=1;r<n;r++)if(decomp_abs(vectors[r*n+c])>decomp_abs(vectors[largest*n+c]))largest=r;if(vectors[largest*n+c]<0)for(int r=0;r<n;r++)vectors[r*n+c]=-vectors[r*n+c];}}"
 			+ "template<class T> __device__ bool decomp_complete(T*u,int rows,int cols,int col,T eps){for(int candidate=0;candidate<rows;candidate++){for(int r=0;r<rows;r++)u[r*cols+col]=r==candidate?1:0;for(int p=0;p<col;p++){T product=0;for(int r=0;r<rows;r++)product+=u[r*cols+p]*u[r*cols+col];for(int r=0;r<rows;r++)u[r*cols+col]-=product*u[r*cols+p];}T norm=decomp_norm(u,rows,cols,col);if(norm>eps){for(int r=0;r<rows;r++)u[r*cols+col]/=norm;return true;}}return false;}"
 			+ "template<class T> __device__ void decomp_svd(const T*a,T*work,T*u,T*singular,T*vt,int rows,int cols,T eps,int*info){*info=0;bool wide=rows<cols;int tr=wide?cols:rows,tc=wide?rows:cols;for(int r=0;r<tr;r++)for(int c=0;c<tc;c++)work[r*tc+c]=wide?a[c*cols+r]:a[r*cols+c];T*v=wide?u:vt;for(int i=0;i<tc*tc;i++)v[i]=0;for(int i=0;i<tc;i++)v[i*tc+i]=1;int maximum=12*tc>48?12*tc:48;for(int sweep=0;sweep<maximum;sweep++){bool changed=false;for(int p=0;p<tc-1;p++)for(int q=p+1;q<tc;q++){T alpha=0,beta=0,gamma=0;for(int r=0;r<tr;r++){T x=work[r*tc+p],y=work[r*tc+q];alpha+=x*x;beta+=y*y;gamma+=x*y;}if(gamma==0||decomp_abs(gamma)<=eps*sqrt(alpha*beta))continue;changed=true;T zeta=(beta-alpha)/(2*gamma),t=(zeta<0?-1:1)/(decomp_abs(zeta)+decomp_hypot((T)1,zeta)),c=1/decomp_hypot((T)1,t),s=c*t;for(int r=0;r<tr;r++){int pi=r*tc+p,qi=r*tc+q;T x=work[pi],y=work[qi];work[pi]=c*x-s*y;work[qi]=s*x+c*y;}for(int r=0;r<tc;r++){int pi=r*tc+p,qi=r*tc+q;T x=v[pi],y=v[qi];v[pi]=c*x-s*y;v[qi]=s*x+c*y;}}if(!changed)break;if(sweep+1==maximum){*info=1;return;}}for(int c=0;c<tc;c++)singular[c]=decomp_norm(work,tr,tc,c);for(int i=0;i<tc-1;i++){int selected=i;for(int j=i+1;j<tc;j++)if(singular[j]>singular[selected])selected=j;if(selected!=i){T z=singular[i];singular[i]=singular[selected];singular[selected]=z;decomp_swapcols(work,tr,tc,i,selected);decomp_swapcols(v,tc,tc,i,selected);}}T threshold=(rows>cols?rows:cols)*eps/16*singular[0];if(!wide){for(int c=0;c<tc;c++){if(singular[c]>threshold)for(int r=0;r<tr;r++)u[r*tc+c]=work[r*tc+c]/singular[c];else if(!decomp_complete(u,tr,tc,c,eps)){*info=2;return;}}for(int c=0;c<tc;c++){int largest=0;for(int r=1;r<tr;r++)if(decomp_abs(u[r*tc+c])>decomp_abs(u[largest*tc+c]))largest=r;if(u[largest*tc+c]<0){for(int r=0;r<tr;r++)u[r*tc+c]=-u[r*tc+c];for(int r=0;r<tc;r++)v[r*tc+c]=-v[r*tc+c];}}for(int r=0;r<tc;r++)for(int c=r+1;c<tc;c++){T z=vt[r*tc+c];vt[r*tc+c]=vt[c*tc+r];vt[c*tc+r]=z;}}else{for(int c=0;c<tc;c++){if(singular[c]>threshold)for(int r=0;r<tr;r++)work[r*tc+c]/=singular[c];else if(!decomp_complete(work,tr,tc,c,eps)){*info=2;return;}}for(int c=0;c<tc;c++){int largest=0;for(int r=1;r<tc;r++)if(decomp_abs(u[r*tc+c])>decomp_abs(u[largest*tc+c]))largest=r;if(u[largest*tc+c]<0){for(int r=0;r<tc;r++)u[r*tc+c]=-u[r*tc+c];for(int r=0;r<tr;r++)work[r*tc+c]=-work[r*tc+c];}}for(int c=0;c<tc;c++)for(int r=0;r<tr;r++)vt[c*tr+r]=work[r*tc+c];}}"
@@ -156,11 +156,11 @@ public final class CudaComputeBackend implements ComputeBackend {
 			+ "extern \"C\" __global__ void transpose_product(const double*x,const double*v,double*out,int rows,int cols,int batches){"
 			+ "int z=blockIdx.x*blockDim.x+threadIdx.x;if(z<cols*batches){int b=z/cols,col=z-b*cols;double sum=0;"
 			+ "for(int row=0;row<rows;row++)sum+=x[row*cols+col]*v[b*rows+row];out[z]=sum;}}"
-			+ "__device__ double l1e(double x){return x>0?x+log1p(exp(-x)):log1p(exp(x));}"
+
 			+ "extern \"C\" __global__ void logistic_residual(const double*x,const double*y,const double*q,double*r,double*t,int rows,int dims,int chains){"
 			+ "int z=blockIdx.x*blockDim.x+threadIdx.x;if(z<rows*chains){int c=z/rows,i=z-c*rows;double eta=0;"
-			+ "for(int d=0;d<dims;d++)eta+=x[i*dims+d]*q[c*dims+d];double p=eta>=0?1.0/(1.0+exp(-eta)):exp(eta)/(1.0+exp(eta));"
-			+ "r[z]=y[i]-p;t[z]=y[i]*eta-l1e(eta);}}"
+			+ "for(int d=0;d<dims;d++)eta+=x[i*dims+d]*q[c*dims+d];double tail=exp(-fabs(eta)),centered=eta>0?y[i]-1:y[i],p=tail/(1+tail);"
+			+ "r[z]=centered+(eta>0?p:-p);t[z]=(centered==0?0:centered*eta)-log1p(tail);}}"
 			+ "extern \"C\" __global__ void logistic_gradient(const double*x,const double*q,const double*r,double*g,int rows,int dims,int chains,double prior){"
 			+ "int z=blockIdx.x*blockDim.x+threadIdx.x;if(z<dims*chains){int c=z/dims,d=z-c*dims;double sum=-prior*q[z];"
 			+ "for(int i=0;i<rows;i++)sum+=r[c*rows+i]*x[i*dims+d];g[z]=sum;}}"
@@ -199,7 +199,9 @@ public final class CudaComputeBackend implements ComputeBackend {
 		} finally { cuMemFree(x); cuMemFree(y); }
 	}
 	@Override public synchronized double[] axpy(double alpha, double[] x, double[] y) {
-		checkVectors(x, y); ensureAvailable(); setCurrent();
+		checkVectors(x, y); ensureAvailable();
+		if (alpha == 0 || x.length == 0) return y.clone();
+		setCurrent();
 		CUdeviceptr dx = allocate(x), dy = allocate(y), result = allocateDoubles(x.length);
 		try {
 			launch("axpy_kernel", grid(x.length), 1, 1, BLOCK, 1, 1,
@@ -235,7 +237,9 @@ public final class CudaComputeBackend implements ComputeBackend {
 			int xOffset, int xStride, double[] y, int yOffset, int yStride) {
 		checkRegion(count, x, xOffset, xStride); checkRegion(count, y, yOffset, yStride);
 		if (count == 0) return;
-		ensureAvailable(); setCurrent(); CUdeviceptr dx = allocate(x), dy = allocate(y);
+		ensureAvailable();
+		if (alpha == 0) return;
+		setCurrent(); CUdeviceptr dx = allocate(x), dy = allocate(y);
 		try {
 			launch("blas_axpy", grid(count), 1, 1, BLOCK, 1, 1, Pointer.to(
 					Pointer.to(new int[] {count}), Pointer.to(new double[] {alpha}), Pointer.to(dx),
@@ -321,6 +325,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 			MatrixTranspose transpose, MatrixDiagonal diagonal, int rows, int columns,
 			double alpha, double[] matrix, double[] right) {
 		checkTrsm(side, triangle, transpose, diagonal, rows, columns, matrix, right); ensureAvailable(); setCurrent();
+		if (alpha == 0) { java.util.Arrays.fill(right, 0); return; }
 		CUdeviceptr a = allocate(matrix), b = allocate(right); int count = side == MatrixSide.LEFT ? columns : rows;
 		try {
 			launch("blas_trsm", grid(count), 1, 1, BLOCK, 1, 1, Pointer.to(
@@ -336,7 +341,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 	@Override public synchronized void dcsrmv(double alpha, CsrMatrix matrix, double[] x,
 			double beta, double[] y) {
 		checkCsrMv(matrix, x, y); ensureAvailable(); setCurrent();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] = alpha * 0 + (beta == 0 ? 0 : beta * y[i]); return; }
 		CUdeviceptr values = allocate(matrix.values()), indices = allocate(matrix.columnIndices());
 		CUdeviceptr starts = allocate(matrix.rowStarts()), dx = allocate(x), dy = allocate(y);
 		try {
@@ -349,7 +354,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 	@Override public synchronized void dcsrmm(double alpha, CsrMatrix matrix, double[] right,
 			int rightColumns, double beta, double[] result) {
 		checkCsrMm(matrix, right, rightColumns, result); ensureAvailable(); setCurrent();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] = alpha * 0 + (beta == 0 ? 0 : beta * result[i]); return; }
 		CUdeviceptr values = allocate(matrix.values()), indices = allocate(matrix.columnIndices());
 		CUdeviceptr starts = allocate(matrix.rowStarts()), b = allocate(right), c = allocate(result);
 		try {
@@ -371,7 +376,9 @@ public final class CudaComputeBackend implements ComputeBackend {
 			int xOffset, int xStride, float[] y, int yOffset, int yStride) {
 		checkRegion(count, x, xOffset, xStride); checkRegion(count, y, yOffset, yStride);
 		if (count == 0) return;
-		ensureAvailable(); setCurrent(); CUdeviceptr dx = allocate(x), dy = allocate(y);
+		ensureAvailable();
+		if (alpha == 0) return;
+		setCurrent(); CUdeviceptr dx = allocate(x), dy = allocate(y);
 		try {
 			launch("float_blas_axpy", grid(count), 1, 1, BLOCK, 1, 1, Pointer.to(
 					Pointer.to(new int[] {count}), Pointer.to(new float[] {alpha}), Pointer.to(dx),
@@ -457,6 +464,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 			MatrixTranspose transpose, MatrixDiagonal diagonal, int rows, int columns,
 			float alpha, float[] matrix, float[] right) {
 		checkTrsm(side, triangle, transpose, diagonal, rows, columns, matrix, right); ensureAvailable(); setCurrent();
+		if (alpha == 0) { java.util.Arrays.fill(right, 0); return; }
 		CUdeviceptr a = allocate(matrix), b = allocate(right); int count = side == MatrixSide.LEFT ? columns : rows;
 		try {
 			launch("float_blas_trsm", grid(count), 1, 1, BLOCK, 1, 1, Pointer.to(
@@ -472,7 +480,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 	@Override public synchronized void scsrmv(float alpha, FloatCsrMatrix matrix, float[] x,
 			float beta, float[] y) {
 		checkCsrMv(matrix, x, y); ensureAvailable(); setCurrent();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] = alpha * 0 + (beta == 0 ? 0 : beta * y[i]); return; }
 		CUdeviceptr values = allocate(matrix.values()), indices = allocate(matrix.columnIndices());
 		CUdeviceptr starts = allocate(matrix.rowStarts()), dx = allocate(x), dy = allocate(y);
 		try {
@@ -485,7 +493,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 	@Override public synchronized void scsrmm(float alpha, FloatCsrMatrix matrix, float[] right,
 			int rightColumns, float beta, float[] result) {
 		checkCsrMm(matrix, right, rightColumns, result); ensureAvailable(); setCurrent();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] = alpha * 0 + (beta == 0 ? 0 : beta * result[i]); return; }
 		CUdeviceptr values = allocate(matrix.values()), indices = allocate(matrix.columnIndices());
 		CUdeviceptr starts = allocate(matrix.rowStarts()), b = allocate(right), c = allocate(result);
 		try {
@@ -510,7 +518,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 		@Override public void multiply(MatrixTranspose transpose,double alpha,double[]right,int rightColumns,double beta,double[]result){
 			if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared CUDA dense dimensions do not conform");
 			int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;
-			if(right==null||right.length!=shared*rightColumns||result==null||result.length!=output*rightColumns)throw new IllegalArgumentException("prepared CUDA dense dimensions do not conform");
+			if(right==null||right.length!=(long) shared*rightColumns||result==null||result.length!=(long) output*rightColumns)throw new IllegalArgumentException("prepared CUDA dense dimensions do not conform");
 			synchronized(CudaComputeBackend.this){checkOpen();setCurrent();CUdeviceptr b=allocate(right),c=allocate(result);try{
 				launch("blas_gemm",(rightColumns+15)/16,(output+15)/16,1,16,16,1,Pointer.to(
 					Pointer.to(new int[]{transpose==MatrixTranspose.TRANSPOSE?1:0}),Pointer.to(new int[]{0}),
@@ -528,7 +536,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 		@Override public void multiply(MatrixTranspose transpose,float alpha,float[]right,int rightColumns,float beta,float[]result){
 			if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared CUDA FP32 dense dimensions do not conform");
 			int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;
-			if(right==null||right.length!=shared*rightColumns||result==null||result.length!=output*rightColumns)throw new IllegalArgumentException("prepared CUDA FP32 dense dimensions do not conform");
+			if(right==null||right.length!=(long) shared*rightColumns||result==null||result.length!=(long) output*rightColumns)throw new IllegalArgumentException("prepared CUDA FP32 dense dimensions do not conform");
 			synchronized(CudaComputeBackend.this){checkOpen();setCurrent();CUdeviceptr b=allocate(right),c=allocate(result);try{
 				launch("float_blas_gemm",(rightColumns+15)/16,(output+15)/16,1,16,16,1,Pointer.to(
 					Pointer.to(new int[]{transpose==MatrixTranspose.TRANSPOSE?1:0}),Pointer.to(new int[]{0}),
@@ -556,7 +564,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 			if (x == null || x.length != columns || y == null || y.length != rows)
 				throw new IllegalArgumentException("prepared CUDA CSR matrix-vector dimensions do not conform");
 			synchronized (CudaComputeBackend.this) { checkOpen(); setCurrent();
-				if (nonzeros == 0) { for (int i = 0; i < y.length; i++) y[i] *= beta; return; }
+				if (nonzeros == 0) { for (int i = 0; i < y.length; i++) y[i] = alpha * 0 + (beta == 0 ? 0 : beta * y[i]); return; }
 				CUdeviceptr dx = allocate(x), dy = allocate(y); try {
 					launch("csr_mv", grid(rows), 1, 1, BLOCK, 1, 1, Pointer.to(Pointer.to(new int[] {rows}),
 							Pointer.to(new double[] {alpha}), Pointer.to(values), Pointer.to(indices),
@@ -567,11 +575,11 @@ public final class CudaComputeBackend implements ComputeBackend {
 		}
 		@Override public void multiply(double alpha, double[] right, int rightColumns,
 				double beta, double[] result) {
-			if (rightColumns < 1 || right == null || right.length != columns * rightColumns
-					|| result == null || result.length != rows * rightColumns)
+			if (rightColumns < 1 || right == null || right.length != (long) columns * rightColumns
+					|| result == null || result.length != (long) rows * rightColumns)
 				throw new IllegalArgumentException("prepared CUDA CSR matrix-matrix dimensions do not conform");
 			synchronized (CudaComputeBackend.this) { checkOpen(); setCurrent();
-				if (nonzeros == 0) { for (int i = 0; i < result.length; i++) result[i] *= beta; return; }
+				if (nonzeros == 0) { for (int i = 0; i < result.length; i++) result[i] = alpha * 0 + (beta == 0 ? 0 : beta * result[i]); return; }
 				CUdeviceptr b = allocate(right), c = allocate(result); try {
 					launch("csr_mm", grid(result.length), 1, 1, BLOCK, 1, 1, Pointer.to(
 							Pointer.to(new int[] {rows}), Pointer.to(new int[] {rightColumns}),
@@ -601,7 +609,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 			if (x == null || x.length != columns || y == null || y.length != rows)
 				throw new IllegalArgumentException("prepared CUDA FP32 CSR dimensions do not conform");
 			synchronized (CudaComputeBackend.this) { checkOpen(); setCurrent();
-				if (nonzeros == 0) { for (int i = 0; i < y.length; i++) y[i] *= beta; return; }
+				if (nonzeros == 0) { for (int i = 0; i < y.length; i++) y[i] = alpha * 0 + (beta == 0 ? 0 : beta * y[i]); return; }
 				CUdeviceptr dx = allocate(x), dy = allocate(y); try {
 					launch("float_csr_mv", grid(rows), 1, 1, BLOCK, 1, 1, Pointer.to(Pointer.to(new int[] {rows}),
 							Pointer.to(new float[] {alpha}), Pointer.to(values), Pointer.to(indices),
@@ -611,11 +619,11 @@ public final class CudaComputeBackend implements ComputeBackend {
 		}
 		@Override public void multiply(float alpha, float[] right, int rightColumns,
 				float beta, float[] result) {
-			if (rightColumns < 1 || right == null || right.length != columns * rightColumns
-					|| result == null || result.length != rows * rightColumns)
+			if (rightColumns < 1 || right == null || right.length != (long) columns * rightColumns
+					|| result == null || result.length != (long) rows * rightColumns)
 				throw new IllegalArgumentException("prepared CUDA FP32 CSR matrix-matrix dimensions do not conform");
 			synchronized (CudaComputeBackend.this) { checkOpen(); setCurrent();
-				if (nonzeros == 0) { for (int i = 0; i < result.length; i++) result[i] *= beta; return; }
+				if (nonzeros == 0) { for (int i = 0; i < result.length; i++) result[i] = alpha * 0 + (beta == 0 ? 0 : beta * result[i]); return; }
 				CUdeviceptr b = allocate(right), c = allocate(result); try {
 					launch("float_csr_mm", grid(result.length), 1, 1, BLOCK, 1, 1, Pointer.to(
 							Pointer.to(new int[] {rows}), Pointer.to(new int[] {rightColumns}),
@@ -676,7 +684,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 			} finally { cuMemFree(input); }
 		}
 		@Override public void solveInPlace(double[] right, int columns) {
-			if (columns < 1 || right == null || right.length != plan.dimension() * columns)
+			if (columns < 1 || right == null || right.length != (long) plan.dimension() * columns)
 				throw new IllegalArgumentException("invalid CUDA sparse right side");
 			synchronized (CudaComputeBackend.this) { checkOpen(); setCurrent();
 				CUdeviceptr input = allocate(right), work = allocateDoubles(right.length), output = allocateDoubles(right.length);
@@ -735,7 +743,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 			} finally { cuMemFree(input); }
 		}
 		@Override public void solveInPlace(float[] right, int columns) {
-			if (columns < 1 || right == null || right.length != plan.dimension() * columns)
+			if (columns < 1 || right == null || right.length != (long) plan.dimension() * columns)
 				throw new IllegalArgumentException("invalid CUDA FP32 sparse right side");
 			synchronized (CudaComputeBackend.this) { checkOpen(); setCurrent();
 				CUdeviceptr input = allocate(right), work = allocateFloats(right.length), output = allocateFloats(right.length);
@@ -980,7 +988,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 	}
 	private static void checkGemv(MatrixTranspose transpose, int rows, int columns,
 			double[] matrix, double[] x, double[] y) {
-		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != rows * columns)
+		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != (long) rows * columns)
 			throw new IllegalArgumentException("invalid GEMV matrix");
 		if (x == null || x.length != (transpose == MatrixTranspose.NONE ? columns : rows)
 				|| y == null || y.length != (transpose == MatrixTranspose.NONE ? rows : columns))
@@ -988,7 +996,7 @@ public final class CudaComputeBackend implements ComputeBackend {
 	}
 	private static void checkGemv(MatrixTranspose transpose, int rows, int columns,
 			float[] matrix, float[] x, float[] y) {
-		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != rows * columns)
+		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != (long) rows * columns)
 			throw new IllegalArgumentException("invalid GEMV matrix");
 		if (x == null || x.length != (transpose == MatrixTranspose.NONE ? columns : rows)
 				|| y == null || y.length != (transpose == MatrixTranspose.NONE ? rows : columns))
@@ -997,39 +1005,39 @@ public final class CudaComputeBackend implements ComputeBackend {
 	private static void checkGemm(MatrixTranspose ta, MatrixTranspose tb, int m, int n, int k,
 			double[] a, double[] b, double[] c) {
 		if (ta == null || tb == null || m < 1 || n < 1 || k < 1 || a == null || b == null || c == null
-				|| a.length != m * k || b.length != k * n || c.length != m * n)
+				|| a.length != (long) m * k || b.length != (long) k * n || c.length != (long) m * n)
 			throw new IllegalArgumentException("GEMM dimensions do not conform");
 	}
 	private static void checkGemm(MatrixTranspose ta, MatrixTranspose tb, int m, int n, int k,
 			float[] a, float[] b, float[] c) {
 		if (ta == null || tb == null || m < 1 || n < 1 || k < 1 || a == null || b == null || c == null
-				|| a.length != m * k || b.length != k * n || c.length != m * n)
+				|| a.length != (long) m * k || b.length != (long) k * n || c.length != (long) m * n)
 			throw new IllegalArgumentException("GEMM dimensions do not conform");
 	}
 	private static void checkSyrk(MatrixTranspose transpose, int dimension, int shared,
 			double[] matrix, double[] result) {
 		if (transpose == null || dimension < 1 || shared < 1 || matrix == null
-				|| matrix.length != dimension * shared || result == null
-				|| result.length != dimension * dimension)
+				|| matrix.length != (long) dimension * shared || result == null
+				|| result.length != (long) dimension * dimension)
 			throw new IllegalArgumentException("SYRK dimensions do not conform");
 	}
 	private static void checkSyrk(MatrixTranspose transpose, int dimension, int shared,
 			float[] matrix, float[] result) {
 		if (transpose == null || dimension < 1 || shared < 1 || matrix == null
-				|| matrix.length != dimension * shared || result == null
-				|| result.length != dimension * dimension)
+				|| matrix.length != (long) dimension * shared || result == null
+				|| result.length != (long) dimension * dimension)
 			throw new IllegalArgumentException("SYRK dimensions do not conform");
 	}
 	private static void checkTriangular(MatrixTriangle triangle, MatrixTranspose transpose,
 			MatrixDiagonal diagonal, int dimension, double[] matrix, double[] vector) {
 		if (triangle == null || transpose == null || diagonal == null || dimension < 1
-				|| matrix == null || matrix.length != dimension * dimension || vector == null
+				|| matrix == null || matrix.length != (long) dimension * dimension || vector == null
 				|| vector.length != dimension) throw new IllegalArgumentException("TRSV dimensions do not conform");
 	}
 	private static void checkTriangular(MatrixTriangle triangle, MatrixTranspose transpose,
 			MatrixDiagonal diagonal, int dimension, float[] matrix, float[] vector) {
 		if (triangle == null || transpose == null || diagonal == null || dimension < 1
-				|| matrix == null || matrix.length != dimension * dimension || vector == null
+				|| matrix == null || matrix.length != (long) dimension * dimension || vector == null
 				|| vector.length != dimension) throw new IllegalArgumentException("TRSV dimensions do not conform");
 	}
 	private static void checkTrsm(MatrixSide side, MatrixTriangle triangle,
@@ -1037,8 +1045,8 @@ public final class CudaComputeBackend implements ComputeBackend {
 			double[] matrix, double[] right) {
 		int order = side == MatrixSide.LEFT ? rows : columns;
 		if (side == null || triangle == null || transpose == null || diagonal == null
-				|| rows < 1 || columns < 1 || matrix == null || matrix.length != order * order
-				|| right == null || right.length != rows * columns)
+				|| rows < 1 || columns < 1 || matrix == null || matrix.length != (long) order * order
+				|| right == null || right.length != (long) rows * columns)
 			throw new IllegalArgumentException("TRSM dimensions do not conform");
 	}
 	private static void checkTrsm(MatrixSide side, MatrixTriangle triangle,
@@ -1046,8 +1054,8 @@ public final class CudaComputeBackend implements ComputeBackend {
 			float[] matrix, float[] right) {
 		int order = side == MatrixSide.LEFT ? rows : columns;
 		if (side == null || triangle == null || transpose == null || diagonal == null
-				|| rows < 1 || columns < 1 || matrix == null || matrix.length != order * order
-				|| right == null || right.length != rows * columns)
+				|| rows < 1 || columns < 1 || matrix == null || matrix.length != (long) order * order
+				|| right == null || right.length != (long) rows * columns)
 			throw new IllegalArgumentException("TRSM dimensions do not conform");
 	}
 	private static void checkCsrMv(CsrMatrix matrix, double[] x, double[] y) {
@@ -1055,8 +1063,8 @@ public final class CudaComputeBackend implements ComputeBackend {
 			throw new IllegalArgumentException("CSR matrix-vector dimensions do not conform");
 	}
 	private static void checkCsrMm(CsrMatrix matrix, double[] right, int columns, double[] result) {
-		if (matrix == null || columns < 1 || right == null || right.length != matrix.columns() * columns
-				|| result == null || result.length != matrix.rows() * columns)
+		if (matrix == null || columns < 1 || right == null || right.length != (long) matrix.columns() * columns
+				|| result == null || result.length != (long) matrix.rows() * columns)
 			throw new IllegalArgumentException("CSR matrix-matrix dimensions do not conform");
 	}
 	private static void checkCsrMv(FloatCsrMatrix matrix, float[] x, float[] y) {
@@ -1064,16 +1072,16 @@ public final class CudaComputeBackend implements ComputeBackend {
 			throw new IllegalArgumentException("CSR matrix-vector dimensions do not conform");
 	}
 	private static void checkCsrMm(FloatCsrMatrix matrix, float[] right, int columns, float[] result) {
-		if (matrix == null || columns < 1 || right == null || right.length != matrix.columns() * columns
-				|| result == null || result.length != matrix.rows() * columns)
+		if (matrix == null || columns < 1 || right == null || right.length != (long) matrix.columns() * columns
+				|| result == null || result.length != (long) matrix.rows() * columns)
 			throw new IllegalArgumentException("CSR matrix-matrix dimensions do not conform");
 	}
 	private static void checkDecompositionMatrix(double[] matrix,int rows,int columns){
-		if(rows<1||columns<1||matrix==null||matrix.length!=rows*columns)throw new IllegalArgumentException("invalid decomposition matrix dimensions");
+		if(rows<1||columns<1||matrix==null||matrix.length!=(long) rows*columns)throw new IllegalArgumentException("invalid decomposition matrix dimensions");
 		for(double value:matrix)if(!Double.isFinite(value))throw new IllegalArgumentException("decomposition matrix must be finite");
 	}
 	private static void checkDecompositionMatrix(float[] matrix,int rows,int columns){
-		if(rows<1||columns<1||matrix==null||matrix.length!=rows*columns)throw new IllegalArgumentException("invalid FP32 decomposition matrix dimensions");
+		if(rows<1||columns<1||matrix==null||matrix.length!=(long) rows*columns)throw new IllegalArgumentException("invalid FP32 decomposition matrix dimensions");
 		for(float value:matrix)if(!Float.isFinite(value))throw new IllegalArgumentException("FP32 decomposition matrix must be finite");
 	}
 	private static void checkSymmetric(double[]matrix,int n){double scale=1;for(double value:matrix)scale=Math.max(scale,Math.abs(value));double tolerance=64*Math.ulp(1.0)*scale;for(int r=0;r<n;r++)for(int c=r+1;c<n;c++)if(Math.abs(matrix[r*n+c]-matrix[c*n+r])>tolerance)throw new IllegalArgumentException("eigenvalue matrix must be symmetric");}

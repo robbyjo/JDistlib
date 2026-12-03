@@ -10,7 +10,7 @@ public final class LuFactor {
 
 	/** Creates a factor where row {@code i} came from original row {@code permutation[i]}. */
 	public LuFactor(int dimension, double[] packed, int[] permutation, int determinantSign) {
-		if (dimension < 1 || packed == null || packed.length != dimension * dimension
+		if (dimension < 1 || packed == null || packed.length != (long) dimension * dimension
 				|| permutation == null || permutation.length != dimension
 				|| (determinantSign != -1 && determinantSign != 1))
 			throw new IllegalArgumentException("invalid LU factorization");
@@ -44,7 +44,7 @@ public final class LuFactor {
 	public double[] solve(double[] right) { return solve(right, 1); }
 	/** Solves {@code A*X=right}; right sides use row-major dimension-by-columns storage. */
 	public double[] solve(double[] right, int columns) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("invalid LU right side");
 		double[] result = new double[right.length];
 		for (int row = 0; row < dimension; row++)

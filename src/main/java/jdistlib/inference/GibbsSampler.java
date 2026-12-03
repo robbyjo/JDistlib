@@ -33,25 +33,28 @@ public final class GibbsSampler implements Sampler {
 				+ options.sampleIterations() * options.thinning();
 		for (int iteration = 0; iteration < total; iteration++) {
 			if (options.cancelled()) return output.result(state, value, completed,
-					random, warmup(options), ChainResult.Status.CANCELLED);
+					random, warmup(options, completed), ChainResult.Status.CANCELLED);
 			for (GibbsKernel kernel : kernels) kernel.update(state, target, random);
 			value = target.logDensity(state);
 			if (!Double.isFinite(value)) {
 				output.warn("Gibbs kernel produced a non-finite state at iteration " + iteration);
-				return output.result(state, value, completed, random, warmup(options),
+				return output.result(state, value, completed, random, warmup(options, completed),
 						ChainResult.Status.NUMERICAL_FAILURE);
 			}
 			completed++;
+			IterationStats stats = new IterationStats(true, 1.0, Double.NaN,
+					-value, Double.NaN, false, 0, 0);
 			if (iteration >= options.warmupIterations()
 					&& (iteration - options.warmupIterations() + 1) % options.thinning() == 0)
-				output.add(state, value, new IterationStats(true, 1.0, Double.NaN,
-						-value, Double.NaN, false, 0, 0));
+				output.retain(options, state, value, stats);
+			options.progress(completed, total, iteration < options.warmupIterations(), stats);
 		}
-		return output.result(state, value, completed, random, warmup(options),
+		return output.result(state, value, completed, random, warmup(options, completed),
 				ChainResult.Status.SUCCESS);
 	}
-	private static WarmupResult warmup(SamplingOptions options) {
-		return new WarmupResult(options.warmupIterations(), Double.NaN,
-				Double.NaN, null, 1.0);
+	private static WarmupResult warmup(SamplingOptions options, int completed) {
+		int warmupCompleted = Math.min(completed, options.warmupIterations());
+		return new WarmupResult(warmupCompleted, Double.NaN,
+				Double.NaN, null, warmupCompleted == 0 ? Double.NaN : 1.0);
 	}
 }

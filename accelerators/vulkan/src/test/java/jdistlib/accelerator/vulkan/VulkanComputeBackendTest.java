@@ -44,6 +44,31 @@ public class VulkanComputeBackendTest {
 		Assume.assumeTrue(vulkan.available()); CpuComputeBackend cpu = new CpuComputeBackend();
 		try {
 			double[] x = {-2.0, -0.25, 0.5, 3.0}, y = {1.0, 2.0, 3.0, 4.0};
+			assertArrayEquals(new double[] {2}, vulkan.axpy(0, new double[] {Double.NaN},
+					new double[] {2}), 0);
+			float[] singleAxpy = {1, 2};
+			vulkan.saxpy(1, -0.0f, new float[] {Float.POSITIVE_INFINITY}, 0, 1, singleAxpy, 1, 1);
+			assertArrayEquals(new float[] {1, 2}, singleAxpy, 0);
+			assertEquals(1, vulkan.dgeqp3(new double[] {0, 1e-200}, 1, 2).rank());
+			assertEquals(1, vulkan.sgeqp3(new float[] {0, 1e-30f}, 1, 2).rank());
+			double[] zeroSolve = {Double.NaN};
+			vulkan.dtrsm(MatrixSide.LEFT, MatrixTriangle.LOWER, MatrixTranspose.NONE,
+					MatrixDiagonal.NON_UNIT, 1, 1, 0, new double[] {Double.NaN}, zeroSolve);
+			assertEquals(0, zeroSolve[0], 0);
+			double[] symmetric = {1, Double.NaN, 2, 3};
+			vulkan.dsyrk(MatrixTranspose.NONE, 2, 1, 1, new double[] {2, 4}, 1, symmetric);
+			assertArrayEquals(new double[] {5, 10, 10, 19}, symmetric, 0);
+			double[] emptyProduct = {Double.NaN};
+			vulkan.dcsrmv(1, new CsrMatrix(1, 1, new double[0], new int[0], new int[] {1, 1}),
+					new double[] {2}, 0, emptyProduct);
+			assertEquals(0, emptyProduct[0], 0);
+			assertEquals(Double.POSITIVE_INFINITY, vulkan.dnrm2(2,
+					new double[] {Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY}, 0, 1), 0);
+			assertTrue(Float.isNaN(vulkan.snrm2(1, new float[] {Float.NaN}, 0, 1)));
+			LogisticRegressionBatchResult saturated = vulkan.logisticRegression(
+					new double[][] {{1}}, new double[] {1}, new double[][] {{40}}, 0);
+			assertEquals(-Math.log1p(Math.exp(-40)), saturated.logDensities()[0], 1e-30);
+			assertEquals(Math.exp(-40), saturated.gradients()[0][0], 1e-30);
 			for (UnaryOperation operation : UnaryOperation.values()) {
 				double[] input = operation == UnaryOperation.LOG || operation == UnaryOperation.SQRT
 						? new double[] {0.2, 0.5, 1.0, 3.0}
@@ -70,12 +95,19 @@ public class VulkanComputeBackendTest {
 		VulkanComputeBackend vulkan = new VulkanComputeBackend();
 		Assume.assumeTrue(vulkan.available()); CpuComputeBackend cpu = new CpuComputeBackend();
 		try {
+			double[] logs = vulkan.unary(UnaryOperation.LOG,
+					new double[] {Double.POSITIVE_INFINITY, Double.NaN});
+			assertEquals(Double.POSITIVE_INFINITY, logs[0], 0);
+			assertTrue(Double.isNaN(logs[1]));
+			double[] exp = vulkan.unary(UnaryOperation.EXP, new double[] {709.7});
+			assertEquals(Math.exp(709.7), exp[0], Math.exp(709.7) * 3e-14);
+			assertEquals(1e-25, vulkan.unary(UnaryOperation.TANH, new double[] {1e-25})[0], 1e-40);
 			assertRelative(cpu.unary(UnaryOperation.EXP,
 					new double[] {-50, -20, -1, 0, 1, 20, 50}), vulkan.unary(UnaryOperation.EXP,
 					new double[] {-50, -20, -1, 0, 1, 20, 50}), 3e-14);
 			assertRelative(cpu.unary(UnaryOperation.LOG,
-					new double[] {1e-300, 1e-12, 0.5, 1, 2, 1e12, 1e300}), vulkan.unary(UnaryOperation.LOG,
-					new double[] {1e-300, 1e-12, 0.5, 1, 2, 1e12, 1e300}), 3e-14);
+					new double[] {1e-300, 1e-12, 0.5, 1, 2, 1e12, 1e300, Math.scalb(1.0, 1000)}), vulkan.unary(UnaryOperation.LOG,
+					new double[] {1e-300, 1e-12, 0.5, 1, 2, 1e12, 1e300, Math.scalb(1.0, 1000)}), 3e-14);
 			assertRelative(cpu.unary(UnaryOperation.LOG1P,
 					new double[] {-0.999999, -1e-12, 1e-12, 0.5, 1e10}), vulkan.unary(UnaryOperation.LOG1P,
 					new double[] {-0.999999, -1e-12, 1e-12, 0.5, 1e10}), 3e-14);

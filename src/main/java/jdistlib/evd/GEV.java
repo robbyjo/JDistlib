@@ -49,18 +49,16 @@ public class GEV extends GenericDistribution {
     public static final double cumulative(double x, double loc, double scale, double shape, boolean lower, boolean logP) {
         if (TailMath.invalid(loc, scale, shape) || Double.isNaN(x)) return Double.NaN;
         double z = (x - loc) / scale;
-        double logF;
-        if (shape != 0.0 && shape * z <= -1.0) logF = shape > 0.0 ? Double.NEGATIVE_INFINITY : 0.0;
-        else logF = -exp(shape == 0.0 ? -z : -log1p(shape * z) / shape);
-        return TailMath.probability(logF, lower, logP);
+        if (shape != 0.0 && shape * z <= -1.0)
+            return TailMath.probability(shape > 0.0 ? Double.NEGATIVE_INFINITY : 0.0, lower, logP);
+        return TailMath.exponentialCdf(shape == 0.0 ? -z : -log1p(shape * z) / shape, lower, logP);
     }
     public static final double quantile(double p, double loc, double scale, double shape, boolean lower) {
         return quantile(p, loc, scale, shape, lower, false);
     }
     public static final double quantile(double p, double loc, double scale, double shape, boolean lower, boolean logP) {
         if (TailMath.invalid(loc, scale, shape)) return Double.NaN;
-        double logF = TailMath.logLower(p, lower, logP);
-        double z = -log(-logF);
+        double z = -TailMath.logNegativeLog(p, lower, logP);
         return loc + scale * (shape == 0.0 ? z : expm1(shape * z) / shape);
     }
     public static final double random(double loc, double scale, double shape, RandomEngine random) {

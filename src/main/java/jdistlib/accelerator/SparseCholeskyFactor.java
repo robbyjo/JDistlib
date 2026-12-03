@@ -45,13 +45,13 @@ public final class SparseCholeskyFactor {
 	}
 	/** Solves a row-major dimension-by-columns right side in original coordinates. */
 	public double[] solve(double[] right, int columns) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("invalid sparse Cholesky right side");
 		double[] result = right.clone(); solveInPlace(result, columns); return result;
 	}
 	/** Replaces a row-major dimension-by-columns right side with its solution. */
 	public void solveInPlace(double[] right, int columns) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("invalid sparse Cholesky right side");
 		double[] work = new double[right.length];
 		for (int row = 0; row < dimension; row++)

@@ -32,14 +32,16 @@ final class MultivariateDistributionUtil {
 	private static Factor factor(double[][] scatter, int dimension) {
 		if (scatter == null || dimension == 0 || scatter.length != dimension)
 			return null;
-		for (int i = 0; i < dimension; i++)
-			if (scatter[i] == null || scatter[i].length != dimension) return null;
 		for (int i = 0; i < dimension; i++) {
-			for (int j = 0; j < dimension; j++) {
+			if (scatter[i] == null || scatter[i].length != dimension ||
+					!(scatter[i][i] > 0) || !Double.isFinite(scatter[i][i])) return null;
+		}
+		for (int i = 0; i < dimension; i++) {
+			for (int j = 0; j < i; j++) {
 				double value = scatter[i][j];
-				if (!Double.isFinite(value)) return null;
-				double tolerance = 1e-12 * Math.max(1.0,
-						Math.max(Math.abs(value), Math.abs(scatter[j][i])));
+				if (!Double.isFinite(value) || !Double.isFinite(scatter[j][i])) return null;
+				// Apply the symmetry tolerance on the correlation scale.
+				double tolerance = 1e-12 * Math.sqrt(scatter[i][i]) * Math.sqrt(scatter[j][j]);
 				if (Math.abs(value - scatter[j][i]) > tolerance) return null;
 			}
 		}
@@ -64,15 +66,20 @@ final class MultivariateDistributionUtil {
 
 	static double quadratic(double[] x, double[] location, Factor factor) {
 		if (x == null || x.length != location.length) return Double.NaN;
+		boolean infinite = false;
+		for (double coordinate : x) {
+			if (Double.isNaN(coordinate)) return Double.NaN;
+			infinite |= Double.isInfinite(coordinate);
+		}
+		if (infinite) return Double.POSITIVE_INFINITY;
 		double sumSquares = 0.0;
 		double[] solved = new double[x.length];
 		for (int i = 0; i < x.length; i++) {
-			if (Double.isNaN(x[i])) return Double.NaN;
-			if (Double.isInfinite(x[i])) return Double.POSITIVE_INFINITY;
 			double value = x[i] - location[i];
 			for (int j = 0; j < i; j++) value -= factor.lower[i][j] * solved[j];
 			solved[i] = value / factor.lower[i][i];
 			sumSquares += solved[i] * solved[i];
+			if (Double.isInfinite(sumSquares)) return sumSquares;
 		}
 		return sumSquares;
 	}

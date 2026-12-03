@@ -13,6 +13,35 @@ import jdistlib.rng.MersenneTwister;
 
 public class MultivariateDistributionsTest {
 	@Test
+	public void gaussianFamiliesValidateCoordinatesAndCovarianceOnTheirOwnScale() {
+		double[] mean = {0, 0};
+		double[][] small = {{1e-30, 1e-31}, {0, 1e-30}};
+		assertTrue(Double.isNaN(MultivariateNormal.density(mean, mean, small, true)));
+		double[][] identity = {{1, 0}, {0, 1}};
+		assertTrue(Double.isNaN(MultivariateNormal.density(
+				new double[]{Double.POSITIVE_INFINITY, Double.NaN}, mean, identity, false)));
+		assertTrue(Double.isNaN(MultivariateLogNormal.density(new double[]{0, Double.NaN}, mean, identity, false)));
+		assertTrue(Double.isNaN(MultivariateLogNormal.density(new double[]{0}, mean, identity, false)));
+	}
+
+	@Test
+	public void multivariateBatchesPreserveScalarStreamOrder() {
+		double[] mean = {1, 2};
+		double[][] covariance = {{1.5, .4}, {.4, 2}};
+		MersenneTwister a = new MersenneTwister(456), b = new MersenneTwister(456);
+		for (double[] row : MultivariateNormal.random(7, mean, covariance, a))
+			assertArrayEquals(MultivariateNormal.random(mean, covariance, b), row, 0);
+		for (double[] row : MultivariateLogNormal.random(7, mean, covariance, a))
+			assertArrayEquals(MultivariateLogNormal.random(mean, covariance, b), row, 0);
+		for (double[] row : MultivariateStudentT.random(7, mean, covariance, 3, a))
+			assertArrayEquals(MultivariateStudentT.random(mean, covariance, 3, b), row, 0);
+		for (double[] row : MultivariateLaplace.random(7, mean, covariance, a))
+			assertArrayEquals(MultivariateLaplace.random(mean, covariance, b), row, 0);
+		for (double[] row : MultivariatePowerExponential.random(7, mean, covariance, 2, a))
+			assertArrayEquals(MultivariatePowerExponential.random(mean, covariance, 2, b), row, 0);
+		assertEquals(b.nextDouble(), a.nextDouble(), 0);
+	}
+	@Test
 	public void simplexAndCountMassesMatchClosedForms() {
 		assertEquals(2.0, Dirichlet.density(new double[] {0.2, 0.3, 0.5},
 				new double[] {1.0, 1.0, 1.0}, false), 2e-15);

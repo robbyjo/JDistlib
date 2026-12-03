@@ -52,33 +52,8 @@ public final class SparseCholeskyPlan {
 			int row = row(key), column = column(key);
 			if (row != column) { graph[row].add(column); graph[column].add(row); }
 		}
-		boolean[] active = new boolean[n]; Arrays.fill(active, true);
-		int[] permutation = new int[n];
-		@SuppressWarnings("unchecked") List<Integer>[] columnRows = (List<Integer>[]) new List<?>[n];
-		for (int step = 0; step < n; step++) {
-			int selected = ordering == SparseOrdering.NATURAL ? step : minimumDegree(graph, active);
-			permutation[step] = selected; active[selected] = false;
-			List<Integer> neighbors = new ArrayList<Integer>();
-			for (int neighbor : graph[selected]) if (active[neighbor]) neighbors.add(neighbor);
-			columnRows[step] = neighbors;
-			for (int first = 0; first < neighbors.size(); first++) {
-				int left = neighbors.get(first); graph[left].remove(selected);
-				for (int second = first + 1; second < neighbors.size(); second++) {
-					int right = neighbors.get(second); graph[left].add(right); graph[right].add(left);
-				}
-			}
-			graph[selected].clear();
-		}
-		int[] inverse = new int[n];
-		for (int index = 0; index < n; index++) inverse[permutation[index]] = index;
-		@SuppressWarnings("unchecked") TreeSet<Integer>[] pattern = (TreeSet<Integer>[]) new TreeSet<?>[n];
-		for (int row = 0; row < n; row++) { pattern[row] = new TreeSet<Integer>(); pattern[row].add(row); }
-		for (int factorColumn = 0; factorColumn < n; factorColumn++)
-			for (int oldRow : columnRows[factorColumn]) {
-				int factorRow = inverse[oldRow];
-				if (factorRow <= factorColumn) throw new IllegalStateException("invalid sparse elimination ordering");
-				pattern[factorRow].add(factorColumn);
-			}
+		Symbolic symbolic = symbolic(graph, ordering);
+		TreeSet<Integer>[] pattern = symbolic.pattern;
 		int count = 0; for (TreeSet<Integer> row : pattern) count += row.size();
 		int[] columns = new int[count], starts = new int[n + 1]; int offset = 0;
 		for (int row = 0; row < n; row++) {
@@ -86,8 +61,8 @@ public final class SparseCholeskyPlan {
 			for (int column : pattern[row]) columns[offset++] = column;
 		}
 		starts[n] = offset;
-		return new SparseCholeskyPlan(n, canonical.keys.length, triangle, permutation,
-				inverse, columns, starts, canonical.keys);
+		return new SparseCholeskyPlan(n, canonical.keys.length, triangle, symbolic.permutation,
+				symbolic.inverse, columns, starts, canonical.keys);
 	}
 
 	private SparseCholeskyPlan(int dimension, int structuralNonzeros,
@@ -142,13 +117,52 @@ public final class SparseCholeskyPlan {
 		if (canonical.dimension != dimension || !Arrays.equals(canonical.keys, structure))
 			throw new IllegalArgumentException("sparse refactorization structure differs from analysis");
 	}
-	private static int minimumDegree(Set<Integer>[] graph, boolean[] active) {
-		int selected = -1, degree = Integer.MAX_VALUE;
-		for (int candidate = 0; candidate < active.length; candidate++) if (active[candidate]) {
-			int value = 0; for (int neighbor : graph[candidate]) if (active[neighbor]) value++;
-			if (value < degree) { selected = candidate; degree = value; }
+	@SuppressWarnings("unchecked")
+	static Symbolic symbolic(Set<Integer>[] graph, SparseOrdering ordering) {
+		int n = graph.length;
+		TreeSet<Integer> byDegree = null;
+		if (ordering == SparseOrdering.MINIMUM_DEGREE) {
+			byDegree = new TreeSet<>((left, right) -> {
+				int bySize = Integer.compare(graph[left].size(), graph[right].size());
+				return bySize != 0 ? bySize : Integer.compare(left, right);
+			});
+			for (int vertex = 0; vertex < n; vertex++) byDegree.add(vertex);
 		}
-		return selected;
+		int[] permutation = new int[n];
+		List<Integer>[] columnRows = (List<Integer>[]) new List<?>[n];
+		for (int step = 0; step < n; step++) {
+			int selected = byDegree == null ? step : byDegree.pollFirst();
+			permutation[step] = selected;
+			List<Integer> neighbors = new ArrayList<>(graph[selected]);
+			// Remove every affected vertex before mutating the degrees used by the comparator.
+			if (byDegree != null) for (int neighbor : neighbors) byDegree.remove(neighbor);
+			columnRows[step] = neighbors;
+			for (int first = 0; first < neighbors.size(); first++) {
+				int left = neighbors.get(first); graph[left].remove(selected);
+				for (int second = first + 1; second < neighbors.size(); second++) {
+					int right = neighbors.get(second); graph[left].add(right); graph[right].add(left);
+				}
+			}
+			graph[selected].clear();
+			if (byDegree != null) byDegree.addAll(neighbors);
+		}
+		int[] inverse = new int[n];
+		for (int index = 0; index < n; index++) inverse[permutation[index]] = index;
+		TreeSet<Integer>[] pattern = (TreeSet<Integer>[]) new TreeSet<?>[n];
+		for (int row = 0; row < n; row++) { pattern[row] = new TreeSet<Integer>(); pattern[row].add(row); }
+		for (int column = 0; column < n; column++) for (int oldRow : columnRows[column]) {
+			int row = inverse[oldRow];
+			if (row <= column) throw new IllegalStateException("invalid sparse elimination ordering");
+			pattern[row].add(column);
+		}
+		return new Symbolic(permutation, inverse, pattern);
+	}
+
+	static final class Symbolic {
+		final int[] permutation, inverse; final TreeSet<Integer>[] pattern;
+		Symbolic(int[] permutation, int[] inverse, TreeSet<Integer>[] pattern) {
+			this.permutation = permutation; this.inverse = inverse; this.pattern = pattern;
+		}
 	}
 	private static long key(int row, int column) { return ((long) row << 32) | (column & 0xffffffffL); }
 	private static int row(long key) { return (int) (key >>> 32); }
@@ -195,8 +209,10 @@ public final class SparseCholeskyPlan {
 			return new Canonical(matrix.rows(), keys, null, result);
 		}
 		private static long[] sortedKeys(Set<Long> input) {
-			Long[] boxed = input.toArray(new Long[input.size()]); Arrays.sort(boxed);
-			long[] result = new long[boxed.length]; for (int i = 0; i < boxed.length; i++) result[i] = boxed[i];
+			long[] result = new long[input.size()];
+			int i = 0;
+			for (long entry : input) result[i++] = entry;
+			Arrays.sort(result);
 			return result;
 		}
 	}

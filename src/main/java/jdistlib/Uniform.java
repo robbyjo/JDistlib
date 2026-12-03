@@ -30,7 +30,12 @@ public class Uniform extends GenericDistribution {
 		if (Double.isNaN(x) || Double.isNaN(a) || Double.isNaN(b)) return x + a + b;
 		if (b <= a) return Double.NaN;
 
-		if (a <= x && x <= b) return give_log ? -log(b - a) : 1. / (b - a);
+		if (a <= x && x <= b) {
+			double width = b - a;
+			if (Double.isFinite(width)) return give_log ? -log(width) : 1. / width;
+			double halfWidth = b * 0.5 - a * 0.5;
+			return give_log ? -log(halfWidth) - log(2) : 0.5 / halfWidth;
+		}
 		return (give_log ? Double.NEGATIVE_INFINITY : 0.);
 	}
 
@@ -39,12 +44,17 @@ public class Uniform extends GenericDistribution {
 		if (b < a || MathFunctions.isInfinite(a) || MathFunctions.isInfinite(b)) return Double.NaN;
 		if (x >= b) return (lower_tail ? (log_p ? 0. : 1.) : (log_p ? Double.NEGATIVE_INFINITY : 0.));
 		if (x <= a) return (lower_tail ? (log_p ? Double.NEGATIVE_INFINITY : 0.) : (log_p ? 0. : 1.));
-		if (lower_tail) {
-			x = (x - a) / (b - a);
-			return (log_p ? log(x) : (x));
-		}
-		x = (b - x) / (b - a);
-		return (log_p ? log(x) : (x));
+		double left = x - a, right = b - x;
+		boolean smaller = left <= right;
+		double distance = smaller ? left : right;
+		double width = b - a;
+		double fraction = Double.isFinite(width) ? distance / width
+				: (0.5 * distance) / (0.5 * b - 0.5 * a);
+		if (lower_tail != smaller) return log_p ? log1p(-fraction) : 1 - fraction;
+		if (!log_p) return fraction;
+		if (fraction >= Double.MIN_NORMAL) return log(fraction);
+		double logWidth = Double.isFinite(width) ? log(width) : log(0.5 * b - 0.5 * a) + log(2);
+		return log(distance) - logWidth;
 	}
 
 	public static final double quantile(double p, double a, double b, boolean lower_tail, boolean log_p) {
@@ -54,20 +64,29 @@ public class Uniform extends GenericDistribution {
 		if (MathFunctions.isInfinite(a) || MathFunctions.isInfinite(b) || b < a) return Double.NaN;
 		if (b == a) return a;
 
-		//return a + R_DT_qIv(p) * (b - a);
-		p = (log_p ? (lower_tail ? exp(p) : - expm1(p)) : (lower_tail ? (p) : (0.5 - (p) + 0.5)));
-		return a + p * (b - a);
+		boolean near = p <= (log_p ? -log(2) : 0.5);
+		double fraction = near ? (log_p ? exp(p) : p) : (log_p ? -expm1(p) : 1 - p);
+		double width = b - a;
+		double distance;
+		if (log_p && near && fraction < Double.MIN_NORMAL) {
+			double logWidth = Double.isFinite(width) ? log(width) : log(0.5 * b - 0.5 * a) + log(2);
+			distance = exp(p + logWidth);
+		} else {
+			distance = Double.isFinite(width) ? fraction * width : (2 * fraction) * (0.5 * b - 0.5 * a);
+		}
+		return near == lower_tail ? a + distance : b - distance;
 	}
 
 	public static final double random(double a, double b, RandomEngine random) {
-		if (MathFunctions.isInfinite(a) || MathFunctions.isInfinite(b) || b < a) return Double.NaN;
+		if (!Double.isFinite(a) || !Double.isFinite(b) || b < a) return Double.NaN;
 		if (a == b)
 			return a;
 		else {
 			double u;
 			/* This is true of all builtin generators, but protect against user-supplied ones */
 			do {u = random.nextDouble();} while (u <= 0 || u >= 1);
-			return a + (b - a) * u;
+			double width = b - a;
+			return Double.isFinite(width) ? a + width * u : (1 - u) * a + u * b;
 		}
 	}
 

@@ -34,7 +34,9 @@ public final class CpuComputeBackend implements ComputeBackend {
 		return result;
 	}
 	@Override public double[] axpy(double alpha, double[] x, double[] y) {
-		checkVectors(x, y); double[] result = new double[x.length];
+		checkVectors(x, y);
+		if (alpha == 0.0) return y.clone();
+		double[] result = new double[x.length];
 		for (int i = 0; i < result.length; i++) result[i] = alpha * x[i] + y[i];
 		return result;
 	}
@@ -80,7 +82,7 @@ public final class CpuComputeBackend implements ComputeBackend {
 		double[] values = new double[states.length];
 		double[][] gradients = new double[states.length][shape[1]];
 		for (int chain = 0; chain < states.length; chain++) {
-			if (states[chain].length != shape[1]) throw new IllegalArgumentException("state dimension mismatch");
+			if (states[chain] == null || states[chain].length != shape[1]) throw new IllegalArgumentException("state dimension mismatch");
 			for (int d = 0; d < shape[1]; d++) {
 				values[chain] -= 0.5 * priorPrecision * states[chain][d] * states[chain][d];
 				gradients[chain][d] = -priorPrecision * states[chain][d];
@@ -88,8 +90,12 @@ public final class CpuComputeBackend implements ComputeBackend {
 			for (int row = 0; row < shape[0]; row++) {
 				double eta = 0.0;
 				for (int d = 0; d < shape[1]; d++) eta += design[row][d] * states[chain][d];
-				values[chain] += outcomes[row] * eta - log1pExp(eta);
-				double residual = outcomes[row] - logistic(eta);
+				// Center on the more likely outcome to retain both tails of the score.
+				double tail = Math.exp(-Math.abs(eta));
+				double centered = eta > 0.0 ? outcomes[row] - 1.0 : outcomes[row];
+				values[chain] += (centered == 0.0 ? 0.0 : centered * eta) - Math.log1p(tail);
+				double tailProbability = tail / (1.0 + tail);
+				double residual = centered + (eta > 0.0 ? tailProbability : -tailProbability);
 				for (int d = 0; d < shape[1]; d++) gradients[chain][d] += residual * design[row][d];
 			}
 		}
@@ -128,8 +134,5 @@ public final class CpuComputeBackend implements ComputeBackend {
 	private static double logistic(double value) {
 		return value >= 0.0 ? 1.0 / (1.0 + Math.exp(-value))
 				: Math.exp(value) / (1.0 + Math.exp(value));
-	}
-	private static double log1pExp(double value) {
-		return value > 0.0 ? value + Math.log1p(Math.exp(-value)) : Math.log1p(Math.exp(value));
 	}
 }

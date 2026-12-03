@@ -36,6 +36,11 @@ public final class MultivariatePowerExponential {
 		MultivariateDistributionUtil.Factor factor =
 				MultivariateDistributionUtil.factor(location, scatter);
 		if (factor == null || random == null) return null;
+		return draw(location, factor, shape, random);
+	}
+
+	private static double[] draw(double[] location, MultivariateDistributionUtil.Factor factor,
+			double shape, RandomEngine random) {
 		double[] direction;
 		double norm;
 		do {
@@ -54,8 +59,10 @@ public final class MultivariatePowerExponential {
 			double shape, RandomEngine random) {
 		if (n < 0) return null;
 		double[][] result = new double[n][];
-		for (int i = 0; i < n; i++)
-			result[i] = random(location, scatter, shape, random);
+		if (n == 0 || random == null || !(shape > 0.0) || !Double.isFinite(shape)) return result;
+		MultivariateDistributionUtil.Factor factor = MultivariateDistributionUtil.factor(location, scatter);
+		if (factor == null) return result;
+		for (int i = 0; i < n; i++) result[i] = draw(location, factor, shape, random);
 		return result;
 	}
 

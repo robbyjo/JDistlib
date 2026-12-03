@@ -275,15 +275,19 @@ public strictfp class MersenneTwister extends RandomEngine implements Serializab
 	/** Reads the entire state of the MersenneTwister RNG from the stream */
 	public void readState(DataInputStream stream) throws IOException
 	{
-		int len = mt.length;
-		for(int x=0;x<len;x++) mt[x] = stream.readInt();
-
-		len = mag01.length;
-		for(int x=0;x<len;x++) mag01[x] = stream.readInt();
-
-		mti = stream.readInt();
-		__nextNextGaussian = stream.readDouble();
-		__haveNextNextGaussian = stream.readBoolean();
+		int[] state = new int[mt.length];
+		int[] coefficients = new int[mag01.length];
+		for (int i = 0; i < state.length; i++) state[i] = stream.readInt();
+		for (int i = 0; i < coefficients.length; i++) coefficients[i] = stream.readInt();
+		int index = stream.readInt();
+		double gaussian = stream.readDouble();
+		boolean hasGaussian = stream.readBoolean();
+		if (index < 0 || index > N + 1) throw new IOException("Invalid Mersenne Twister state index");
+		mt = state;
+		mag01 = coefficients;
+		mti = index;
+		__nextNextGaussian = gaussian;
+		__haveNextNextGaussian = hasGaussian;
 	}
 
 	/** Writes the entire state of the MersenneTwister RNG to the stream */

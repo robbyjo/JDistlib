@@ -42,6 +42,31 @@ public class OpenClComputeBackendTest {
 		CpuComputeBackend cpu = new CpuComputeBackend();
 		try {
 			double[] x = {-2.0, -0.25, 0.5, 3.0}, y = {1.0, 2.0, 3.0, 4.0};
+			assertArrayEquals(new double[] {2}, opencl.axpy(0, new double[] {Double.NaN},
+					new double[] {2}), 0);
+			float[] singleAxpy = {1, 2};
+			opencl.saxpy(1, -0.0f, new float[] {Float.POSITIVE_INFINITY}, 0, 1, singleAxpy, 1, 1);
+			assertArrayEquals(new float[] {1, 2}, singleAxpy, 0);
+			assertEquals(1, opencl.dgeqp3(new double[] {0, 1e-200}, 1, 2).rank());
+			assertEquals(1, opencl.sgeqp3(new float[] {0, 1e-30f}, 1, 2).rank());
+			double[] zeroSolve = {Double.NaN};
+			opencl.dtrsm(MatrixSide.LEFT, MatrixTriangle.LOWER, MatrixTranspose.NONE,
+					MatrixDiagonal.NON_UNIT, 1, 1, 0, new double[] {Double.NaN}, zeroSolve);
+			assertEquals(0, zeroSolve[0], 0);
+			double[] symmetric = {1, Double.NaN, 2, 3};
+			opencl.dsyrk(MatrixTranspose.NONE, 2, 1, 1, new double[] {2, 4}, 1, symmetric);
+			assertArrayEquals(new double[] {5, 10, 10, 19}, symmetric, 0);
+			double[] emptyProduct = {Double.NaN};
+			opencl.dcsrmv(1, new CsrMatrix(1, 1, new double[0], new int[0], new int[] {1, 1}),
+					new double[] {2}, 0, emptyProduct);
+			assertEquals(0, emptyProduct[0], 0);
+			assertEquals(Double.POSITIVE_INFINITY, opencl.dnrm2(2,
+					new double[] {Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY}, 0, 1), 0);
+			assertTrue(Float.isNaN(opencl.snrm2(1, new float[] {Float.NaN}, 0, 1)));
+			LogisticRegressionBatchResult saturated = opencl.logisticRegression(
+					new double[][] {{1}}, new double[] {1}, new double[][] {{40}}, 0);
+			assertEquals(-Math.log1p(Math.exp(-40)), saturated.logDensities()[0], 1e-30);
+			assertEquals(Math.exp(-40), saturated.gradients()[0][0], 1e-30);
 			assertArrayEquals(cpu.unary(UnaryOperation.LOGISTIC, x), opencl.unary(UnaryOperation.LOGISTIC, x), 1e-13);
 			assertArrayEquals(cpu.axpy(0.3, x, y), opencl.axpy(0.3, x, y), 1e-13);
 			assertEquals(cpu.dot(x, y), opencl.dot(x, y), 1e-13);

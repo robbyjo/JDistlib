@@ -239,6 +239,8 @@ public class VectorMath {
 	}
 
 	public static final double[] diff(double[] e, int lag, int order) {
+		if (lag < 0 || order < 0) throw new IllegalArgumentException("nonnegative lag and order required");
+		if ((long) lag * order >= e.length) return new double[0];
 		double[] v = new double[e.length];
 		System.arraycopy(e, 0, v, 0, e.length);
 		int vlen = v.length;
@@ -260,21 +262,21 @@ public class VectorMath {
 
 	public static final boolean allFinite(double[] e) {
 		for (double _e : e)
-			if (MathFunctions.isInfinite(_e))
+			if (!Double.isFinite(_e))
 				return false;
 		return true;
 	}
 
 	public static final boolean allLt(double[] e, double v) {
 		for (double _e : e)
-			if (_e >= v)
+			if (!(_e < v))
 				return false;
 		return true;
 	}
 
 	public static final boolean allGt(double[] e, double v) {
 		for (double _e : e)
-			if (_e <= v)
+			if (!(_e > v))
 				return false;
 		return true;
 	}
@@ -438,6 +440,11 @@ public class VectorMath {
 	 */
 	public static final double[] summary(double[] e) {
 		int n = e.length;
+		if (n == 0) {
+			double[] empty = new double[6];
+			java.util.Arrays.fill(empty, Double.NaN);
+			return empty;
+		}
 		double[] v = new double[e.length];
 		System.arraycopy(e, 0, v, 0, n);
 		sort(v);
@@ -508,16 +515,33 @@ public class VectorMath {
 	}
 
 	/**
-	 * Product of numbers. Implemented as exp(sum(log(e))).
+	 * Product of numbers, with separate exponent accumulation to avoid intermediate overflow.
 	 * @param e
 	 * @return e[0] * e[1] * ... * e[n-1]
 	 */
 	public static final double prod(double[] e) {
-		double prod = 0;
-		int n = e.length;
-		for (int i = 0; i < n; i++)
-			prod += log(e[i]);
-		return exp(prod);
+		long exponent = 0;
+		double mantissa = 1, special = 1;
+		boolean negative = false;
+		for (double value : e) {
+			negative ^= Double.doubleToRawLongBits(value) < 0;
+			double magnitude = Math.abs(value);
+			if (magnitude == 0 || !Double.isFinite(magnitude)) {
+				special *= magnitude;
+				continue;
+			}
+			int shift = Math.getExponent(magnitude);
+			mantissa *= Math.scalb(magnitude, -shift);
+			int adjust = Math.getExponent(mantissa);
+			mantissa = Math.scalb(mantissa, -adjust);
+			exponent += shift + adjust;
+		}
+		double result = special;
+		if (special == 1) {
+			int shift = (int) Math.max(-1076, Math.min(1024, exponent));
+			result = Math.scalb(mantissa, shift);
+		}
+		return negative ? -result : result;
 	}
 
 	/**
@@ -550,14 +574,14 @@ public class VectorMath {
 	 * @param e
 	 */
 	public static final double geom_sd(double[] e) {
-		double sum = 0, sumsq = 0;
-		int n = e.length;
-		for (int i = 0; i < n; i++) {
-			double v = log(e[i]);
-			sum += v / n;
-			sumsq += v * v / n;
+		double mean = 0, sumSquares = 0;
+		for (int i = 0; i < e.length; i++) {
+			double value = log(e[i]);
+			double delta = value - mean;
+			mean += delta / (i + 1);
+			sumSquares += delta * (value - mean);
 		}
-		return exp(sqrt(sumsq - sum * sum));
+		return exp(sqrt(sumSquares / e.length));
 	}
 
 	/**

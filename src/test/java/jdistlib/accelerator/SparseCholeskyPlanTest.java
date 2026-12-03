@@ -30,6 +30,20 @@ public class SparseCholeskyPlanTest {
 		assertArrayEquals(new float[] {4,1,3,1,0,3}, floatPlan.factorValues(floats), 0.0f);
 	}
 
+	@Test public void minimumDegreeUpdatesFillAndBreaksTiesByOriginalIndex() {
+		// Vertex 4 is isolated. Eliminating vertex 0 fills edge (1,3).
+		CsrMatrix matrix = CsrMatrix.fromDense(5, 5, new double[] {
+			4,0,0,0,0, 1,4,0,0,0, 0,1,4,0,0, 1,0,1,4,0, 0,0,0,0,4
+		}, 0.0);
+		SparseCholeskyPlan plan = SparseCholeskyPlan.analyze(matrix,
+				MatrixTriangle.LOWER, SparseOrdering.MINIMUM_DEGREE);
+		assertArrayEquals(new int[] {4,0,1,2,3}, plan.permutation());
+		assertEquals(10, plan.factorNonzeroCount());
+		SparseCholeskyFactor factor = new CpuComputeBackend().dcsrpotrf(matrix, MatrixTriangle.LOWER);
+		assertArrayEquals(plan.permutation(), factor.permutation());
+		assertEquals(plan.factorNonzeroCount(), factor.nonzeroCount());
+	}
+
 	@Test public void planRejectsARefactorWithDifferentAuthoritativeStructure() {
 		CsrMatrix matrix = new CsrMatrix(2,2,new double[] {4,1,3},
 				new int[] {1,1,2},new int[] {1,2,4});

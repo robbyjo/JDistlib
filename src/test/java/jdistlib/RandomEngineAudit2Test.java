@@ -8,6 +8,53 @@ import org.junit.Test;
 import jdistlib.rng.*;
 
 public class RandomEngineAudit2Test {
+	@Test public void incompleteCheckpointLeavesTheRandomStreamIntact() throws IOException {
+		for (RandomEngine engine : new RandomEngine[] {new MersenneTwister(123), new MersenneTwisterSafe(123)}) {
+			engine.nextGaussian();
+			RandomEngine expected = engine.clone();
+			byte[] truncated = new byte[333];
+			try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(truncated))) {
+				assertThrows(EOFException.class, () -> {
+					if (engine instanceof MersenneTwister) ((MersenneTwister) engine).readState(input);
+					else ((MersenneTwisterSafe) engine).readState(input);
+				});
+			}
+			assertSameStream(expected, engine);
+		}
+	}
+	@Test public void fullPopulationInBlocksIncludesEveryValueWithoutDrawing() {
+		MersenneTwister rng = new MersenneTwister(23);
+		RandomEngine untouched = rng.clone();
+		RandomSampler sampler = new RandomSampler(5, 5, Long.MAX_VALUE - 4, rng);
+		long[] output = new long[6];
+		sampler.nextBlock(2, output, 1);
+		sampler.nextBlock(3, output, 3);
+		assertArrayEquals(new long[] {0, Long.MAX_VALUE-4, Long.MAX_VALUE-3, Long.MAX_VALUE-2,
+				Long.MAX_VALUE-1, Long.MAX_VALUE}, output);
+		assertEquals(untouched.nextLong(), rng.nextLong());
+	}
+
+	@Test public void samplerChecksBoundsBeforeModifyingOutputOrRandomState() {
+		long[] values = {11, 12};
+		MersenneTwister rng = new MersenneTwister(92);
+		RandomEngine untouched = rng.clone();
+		assertThrows(IllegalArgumentException.class, () -> RandomSampler.sample(3, 2, 2, 0, values, 0, rng));
+		assertThrows(IllegalArgumentException.class, () -> RandomSampler.sample(0, 2, 1, 0, values, 0, rng));
+		assertThrows(IllegalArgumentException.class, () -> new RandomSampler(1, 2, Long.MAX_VALUE, rng));
+		assertThrows(IndexOutOfBoundsException.class, () -> RandomSampler.sample(2, 3, 2, 0, values, 1, rng));
+		assertArrayEquals(new long[] {11,12}, values);
+		assertEquals(untouched.nextLong(), rng.nextLong());
+	}
+
+	@Test public void samplingLargePopulationsUsesIntegerPrecision() {
+		long[] output = new long[2];
+		MersenneTwister rng = new MersenneTwister(23);
+		RandomEngine reference = rng.clone();
+		RandomSampler.sample(1, Long.MAX_VALUE, 1, 0, output, 0, rng);
+		assertEquals(reference.nextLong(Long.MAX_VALUE), output[0]);
+		RandomSampler.sample(Long.MAX_VALUE / 2, Long.MAX_VALUE, 2, 0, output, 0, rng);
+		assertTrue(output[0] >= 0 && output[0] < output[1]);
+	}
 	private static RandomEngine[] engines(long seed) {
 		return new RandomEngine[]{new RandomWELL44497b(seed),new RandomCMWC(seed),new MersenneTwister(seed),new MersenneTwisterSafe(seed)};
 	}

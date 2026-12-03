@@ -43,7 +43,7 @@ public final class CsrMatrix {
 
 	/** Returns a row-major dense matrix. */
 	public double[] toDense() {
-		double[] result = new double[rows*columns];
+		double[] result = new double[Math.multiplyExact(rows, columns)];
 		for (int row = 0; row < rows; row++) for (int offset = rowStarts[row]-1; offset < rowStarts[row+1]-1; offset++)
 			result[row*columns+columnIndices[offset]-1] += values[offset];
 		return result;
@@ -51,15 +51,15 @@ public final class CsrMatrix {
 
 	/** Converts a row-major dense matrix, omitting entries with absolute value at most {@code tolerance}. */
 	public static CsrMatrix fromDense(int rows, int columns, double[] dense, double tolerance) {
-		if (rows < 0 || columns < 0 || dense == null || dense.length != rows*columns || tolerance < 0)
+		if (rows < 0 || columns < 0 || dense == null || dense.length != (long) rows*columns || !(tolerance >= 0))
 			throw new IllegalArgumentException("invalid dense matrix or tolerance");
-		int count = 0; for (double value : dense) if (Math.abs(value) > tolerance) count++;
+		int count = 0; for (double value : dense) if (!(Math.abs(value) <= tolerance)) count++;
 		double[] values = new double[count]; int[] indices = new int[count], starts = new int[rows+1];
 		int offset = 0; starts[0] = 1;
 		for (int row = 0; row < rows; row++) {
 			for (int column = 0; column < columns; column++) {
 				double value = dense[row*columns+column];
-				if (Math.abs(value) > tolerance) { values[offset] = value; indices[offset++] = column+1; }
+				if (!(Math.abs(value) <= tolerance)) { values[offset] = value; indices[offset++] = column+1; }
 			}
 			starts[row+1] = offset+1;
 		}

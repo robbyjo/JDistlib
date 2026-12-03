@@ -16,7 +16,7 @@ public final class BarkerGradientSampler implements Sampler {
 		int total = options.warmupIterations() + options.sampleIterations() * options.thinning();
 		for (int iteration = 0; iteration < total; iteration++) {
 			if (options.cancelled()) return output.result(state, value, iteration, random,
-					new WarmupResult(options.warmupIterations(), scale, scale, null, Double.NaN),
+					new WarmupResult(Math.min(iteration, options.warmupIterations()), scale, scale, null, Double.NaN),
 					ChainResult.Status.CANCELLED);
 			double[] proposal = state.clone(); double[] delta = new double[state.length];
 			for (int i = 0; i < state.length; i++) {

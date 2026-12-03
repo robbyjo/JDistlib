@@ -33,10 +33,9 @@ public final class AdjustedMicrocanonicalLangevin implements Sampler {
 		double acceptanceSum = 0.0;
 		int warmup = options.warmupIterations();
 		int total = warmup + options.sampleIterations() * options.thinning();
-		int retained = 0;
 		for (int iteration = 0; iteration < total; iteration++) {
 			if (options.cancelled())
-				return output.result(q, value, retained, random, warmupResult(warmup,
+				return output.result(q, value, iteration, random, warmupResult(Math.min(iteration, warmup),
 						initialStep, step, acceptanceSum), ChainResult.Status.CANCELLED);
 			double actualStep = HamiltonianSupport.jitter(step,
 					options.stepSizeJitter(), random);
@@ -63,12 +62,12 @@ public final class AdjustedMicrocanonicalLangevin implements Sampler {
 			} else {
 				int postWarmup = iteration - warmup;
 				if ((postWarmup + 1) % options.thinning() == 0) {
-					output.retain(options, q, value, stats); retained++;
+					output.retain(options, q, value, stats);
 				}
 				options.progress(iteration + 1, total, false, stats);
 			}
 		}
-		return output.result(q, value, retained, random, warmupResult(warmup,
+		return output.result(q, value, total, random, warmupResult(warmup,
 				initialStep, step, acceptanceSum), ChainResult.Status.SUCCESS);
 	}
 

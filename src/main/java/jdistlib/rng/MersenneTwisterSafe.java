@@ -239,7 +239,7 @@ public strictfp class MersenneTwisterSafe extends RandomEngine implements Serial
 
 	/* We're overriding all internal data, to my knowledge, so this should be okay */
 	@Override
-	public MersenneTwisterSafe clone()
+	public synchronized MersenneTwisterSafe clone()
 	{
 		MersenneTwisterSafe f = new MersenneTwisterSafe();
 		f.mt = mt.clone();
@@ -258,33 +258,42 @@ public strictfp class MersenneTwisterSafe extends RandomEngine implements Serial
         for both.  You can guarantee that the internal gaussian storage is the same (and so the
         nextGaussian() methods will return the same values) by calling clearGaussian() on both
         objects. */
-	public synchronized boolean stateEquals(MersenneTwisterSafe other)
+	public boolean stateEquals(MersenneTwisterSafe other)
 	{
 		if (other == this) return true;
 		if (other == null)return false;
+		// Compare a consistent snapshot of each stream without holding two
+		// stream monitors, so reciprocal comparisons can run concurrently.
+		int index;
+		int[] state, coefficients;
+		synchronized (this) {
+			index = mti;
+			state = mt.clone();
+			coefficients = mag01.clone();
+		}
 		synchronized(other)
 		{
-			if (mti != other.mti) return false;
-			for(int x=0;x<mag01.length;x++)
-				if (mag01[x] != other.mag01[x]) return false;
-			for(int x=0;x<mt.length;x++)
-				if (mt[x] != other.mt[x]) return false;
-			return true;
+			return index == other.mti && java.util.Arrays.equals(state, other.mt)
+					&& java.util.Arrays.equals(coefficients, other.mag01);
 		}
 	}
 
 	/** Reads the entire state of the MersenneTwister RNG from the stream */
 	public synchronized void readState(DataInputStream stream) throws IOException
 	{
-		int len = mt.length;
-		for(int x=0;x<len;x++) mt[x] = stream.readInt();
-
-		len = mag01.length;
-		for(int x=0;x<len;x++) mag01[x] = stream.readInt();
-
-		mti = stream.readInt();
-		__nextNextGaussian = stream.readDouble();
-		__haveNextNextGaussian = stream.readBoolean();
+		int[] state = new int[mt.length];
+		int[] coefficients = new int[mag01.length];
+		for (int i = 0; i < state.length; i++) state[i] = stream.readInt();
+		for (int i = 0; i < coefficients.length; i++) coefficients[i] = stream.readInt();
+		int index = stream.readInt();
+		double gaussian = stream.readDouble();
+		boolean hasGaussian = stream.readBoolean();
+		if (index < 0 || index > N + 1) throw new IOException("Invalid Mersenne Twister state index");
+		mt = state;
+		mag01 = coefficients;
+		mti = index;
+		__nextNextGaussian = gaussian;
+		__haveNextNextGaussian = hasGaussian;
 	}
 
 	/** Writes the entire state of the MersenneTwister RNG to the stream */

@@ -10,6 +10,56 @@ import jdistlib.math.Complex;
 import jdistlib.rng.MersenneTwister;
 
 public class FinanceFollowupTest {
+	@Test public void empiricalQuantileInvertsItsOwnCdfAtEveryRank() {
+		double[] observations = new double[100];
+		for (int i = 0; i < observations.length; i++) observations[i] = i;
+		EmpiricalDistribution empirical = new EmpiricalDistribution(observations);
+		for (boolean lower : new boolean[] {true, false}) for (boolean log : new boolean[] {true, false})
+			for (double x : observations)
+				assertEquals(x, empirical.quantile(empirical.cumulative(x, lower, log), lower, log), 0.0);
+		assertTrue(Double.isNaN(empirical.quantile(-Double.MIN_VALUE, false, false)));
+	}
+	@Test public void finiteGridQuantilesRespectGapsAndExactAtoms() {
+		FiniteGridDistribution grid = new FiniteGridDistribution(1, 0.25,
+				new double[] {0, Double.MAX_VALUE, 0, 0, Double.MAX_VALUE, 0});
+		assertEquals(1.25, grid.quantile(0.5, true, false), 0);
+		assertEquals(1.25, grid.quantile(0.5, false, false), 0);
+		assertEquals(1.25, grid.quantile(0.0, true, false), 0);
+		assertEquals(2.0, grid.quantile(1.0, true, false), 0);
+		assertEquals(0.0, grid.cumulative(Math.nextDown(1.25)), 0);
+		assertEquals(0.0, grid.atomProbability(Math.nextUp(1.25)), 0);
+		assertTrue(Double.isNaN(grid.cumulative(Double.NaN)));
+		assertTrue(Double.isNaN(grid.atomProbability(Double.NaN)));
+		FiniteGridDistribution rare = new FiniteGridDistribution(0, 1, new double[] {1, 1e-100, 1e-200});
+		assertEquals(1e-100, rare.cumulative(0, false, false), 0);
+		assertEquals(-1e-100, rare.cumulative(0, true, true), 0);
+		assertEquals(1.0, rare.quantile(1e-150, false, false), 0);
+		assertEquals(1.0, rare.quantile(-1e-150, true, true), 0);
+		FiniteGridDistribution wide = new FiniteGridDistribution(0, 1, new double[] {1e-300, 1e300, 1e-300});
+		double logMass = Math.log(1e-300) - Math.log(1e300);
+		assertEquals(0, wide.getLowerBound(), 0);
+		assertEquals(2, wide.getUpperBound(), 0);
+		assertEquals(logMass, wide.density(0, true), 0);
+		assertEquals(logMass, wide.cumulative(0, true, true), 0);
+		assertEquals(logMass, wide.cumulative(1, false, true), 0);
+		assertEquals(0, wide.quantile(-1400, true, true), 0);
+		assertEquals(2, wide.quantile(-1400, false, true), 0);
+	}
+
+	@Test public void aggregationPreservesLargeOriginsAndCountProbabilities() {
+		FiniteGridDistribution coin = new FiniteGridDistribution(4e9, 1, new double[] {0.5, 0.5});
+		GenericDistribution convolution = DistributionAggregation.exactDiscreteConvolution(coin, coin).getDistribution();
+		assertEquals(0.5, convolution.density(8e9 + 1, false), 0);
+		assertThrows(IllegalArgumentException.class, () -> DistributionAggregation.exactDiscreteConvolution(
+				new EmpiricalDistribution(new double[] {0.0, 0.5, 1.0})));
+		DistributionApproximation panjer = DistributionAggregation.panjerCompound(
+				0, 700, Math.exp(-700), new double[] {0.9, 0.1}, 0);
+		assertEquals(Math.exp(-70), panjer.getDiagnostics().getValue(), 1e-43);
+		assertThrows(IllegalArgumentException.class, () -> DistributionAggregation.panjerCompound(
+				0, 1, 1, new double[] {1}, 0));
+		assertEquals(1.0, DistributionAggregation.panjerCompound(0, 744,
+				Math.exp(-744), new double[]{1}, 0).getDiagnostics().getValue(), 0);
+	}
 	@Test public void temperedStableAndMeixnerTransformsRespectDomains() {
 		FourierInversionOptions inversion = FourierInversionOptions.defaults().withPanels(1024)
 				.withFrequencyRange(20.0, 160.0).withMaximumRefinements(4).withTolerance(1e-5);

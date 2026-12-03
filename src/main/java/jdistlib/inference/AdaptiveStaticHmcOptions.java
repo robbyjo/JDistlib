@@ -32,8 +32,10 @@ public final class AdaptiveStaticHmcOptions {
 		public Builder criterion(Criterion value) { criterion = value; return this; }
 		public Builder metric(MetricConfiguration value) { metric = value; return this; }
 		public AdaptiveStaticHmcOptions build() { if (warmupIterations < 1 || sampleIterations < 1 || thinning < 1 || maximumLeapfrogSteps < 1
+				|| (long) warmupIterations + (long) sampleIterations * thinning > Integer.MAX_VALUE
 				|| !(stepSize > 0.0) || !(targetAcceptance > 0.0 && targetAcceptance < 1.0) || !(maximumEnergyError > 0.0)
-				|| jitter < 0.0 || jitter > 1.0 || criterion == null || metric == null) throw new IllegalArgumentException("invalid adaptive static HMC options");
+				|| !Double.isFinite(stepSize) || !(jitter >= 0.0 && jitter <= 1.0)
+				|| criterion == null || metric == null) throw new IllegalArgumentException("invalid adaptive static HMC options");
 			return new AdaptiveStaticHmcOptions(this); }
 	}
 }

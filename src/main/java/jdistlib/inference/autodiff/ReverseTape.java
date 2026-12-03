@@ -50,7 +50,6 @@ public final class ReverseTape {
 
 	/** Clears all nodes while retaining the arena capacity. */
 	public void reset() {
-		Arrays.fill(adjoints, 0, size, 0.0);
 		size = 0;
 		edgeSize = 0;
 	}
@@ -67,12 +66,7 @@ public final class ReverseTape {
 	/** Discards nodes created after {@code mark}, retaining their storage. */
 	public void rewind(int mark) {
 		if (mark < 0 || mark > size) throw new IllegalArgumentException("invalid tape mark");
-		Arrays.fill(adjoints, mark, size, 0.0);
-		int retainedEdges = 0;
-		for (int node = mark - 1; node >= 0; node--) if (arities[node] == ATOMIC) {
-			retainedEdges = edgeStarts[node] + edgeCounts[node]; break;
-		}
-		edgeSize = retainedEdges;
+		if (mark < size) edgeSize = edgeStarts[mark];
 		size = mark;
 	}
 
@@ -92,8 +86,8 @@ public final class ReverseTape {
 	public int multiply(int a, double b) { return unary(a, values[a] * b, b); }
 	public int divide(int a, int b) {
 		double denominator = values[b];
-		return binary(a, b, values[a] / denominator, 1.0 / denominator,
-				-values[a] / (denominator * denominator));
+		double quotient = values[a] / denominator;
+		return binary(a, b, quotient, 1.0 / denominator, -quotient / denominator);
 	}
 	public int divide(int a, double b) { return unary(a, values[a] / b, 1.0 / b); }
 	public int negate(int a) { return unary(a, -values[a], -1.0); }
@@ -105,15 +99,16 @@ public final class ReverseTape {
 	public int sin(int a) { return unary(a, Math.sin(values[a]), Math.cos(values[a])); }
 	public int cos(int a) { return unary(a, Math.cos(values[a]), -Math.sin(values[a])); }
 	public int tanh(int a) {
-		double v = Math.tanh(values[a]); return unary(a, v, 1.0 - v * v);
+		double inverseCosh = 1.0 / Math.cosh(values[a]);
+		return unary(a, Math.tanh(values[a]), inverseCosh * inverseCosh);
 	}
 	public int pow(int a, double exponent) {
 		double v = Math.pow(values[a], exponent);
-		return unary(a, v, exponent * Math.pow(values[a], exponent - 1.0));
+		return unary(a, v, exponent == 0.0 ? 0.0 : exponent * Math.pow(values[a], exponent - 1.0));
 	}
 	public int pow(int a, int b) {
 		double v = Math.pow(values[a], values[b]);
-		return binary(a, b, v, values[b] * Math.pow(values[a], values[b] - 1.0),
+		return binary(a, b, v, values[b] == 0.0 ? 0.0 : values[b] * Math.pow(values[a], values[b] - 1.0),
 				values[a] > 0.0 ? v * Math.log(values[a]) : 0.0);
 	}
 
@@ -138,13 +133,13 @@ public final class ReverseTape {
 	public int atomic(double value, int[] parents, double[] partials) {
 		if (parents == null || partials == null || parents.length != partials.length)
 			throw new IllegalArgumentException("matching atomic parents and partials required");
+		for (int parent : parents) checkHandle(parent);
 		ensureEdgeCapacity(edgeSize + parents.length);
 		int node = allocate(); values[node] = value; arities[node] = ATOMIC;
-		edgeStarts[node] = edgeSize; edgeCounts[node] = parents.length;
-		for (int i = 0; i < parents.length; i++) {
-			checkHandle(parents[i]); edgeParents[edgeSize] = parents[i];
-			edgePartials[edgeSize++] = partials[i];
-		}
+		edgeCounts[node] = parents.length;
+		System.arraycopy(parents, 0, edgeParents, edgeSize, parents.length);
+		System.arraycopy(partials, 0, edgePartials, edgeSize, partials.length);
+		edgeSize += parents.length;
 		return node;
 	}
 
@@ -185,6 +180,7 @@ public final class ReverseTape {
 	}
 	private int allocate() {
 		if (size == values.length) grow();
+		edgeStarts[size] = edgeSize;
 		adjoints[size] = 0.0; return size++;
 	}
 	private void grow() {

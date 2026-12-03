@@ -23,7 +23,7 @@ public interface PreparedSparseCholesky extends AutoCloseable {
 		double[] result = right.clone(); solveInPlace(result, 1); return result;
 	}
 	default double[] solve(double[] right, int columns) {
-		if (columns < 1 || right == null || right.length != dimension() * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension() * columns)
 			throw new IllegalArgumentException("invalid sparse Cholesky right side");
 		double[] result = right.clone(); solveInPlace(result, columns); return result;
 	}

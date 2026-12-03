@@ -11,6 +11,20 @@ import jdistlib.inference.solver.DaeSolver;
 import jdistlib.inference.solver.OdeSolver;
 
 public class StanSolverTest {
+	@Test public void rk45ReusesEndpointDerivativeAcrossStepsAndRejections() {
+		int[] calls = {0}, starts = {0};
+		double[][] states = OdeSolver.integrate((time, state, parameters, data, derivative) -> {
+			calls[0]++;
+			if (time == 0.0) starts[0]++;
+			derivative[0] = -state[0];
+		}, new double[] {1}, 0, new double[] {1, 2}, null, null,
+				new OdeSolver.Options(1e-10, 1e-12, 1.0, 1000));
+		assertTrue(calls[0] > 13);
+		assertEquals(1, starts[0]);
+		assertEquals(0, (calls[0] - 1) % 6);
+		assertEquals(Math.exp(-1), states[0][0], 3e-11);
+		assertEquals(Math.exp(-2), states[1][0], 3e-11);
+	}
 	@Test public void algebraicNewtonSolverFindsCoupledRoot() {
 		AlgebraicSolver.Result result = AlgebraicSolver.solve((state, parameters, data, residual) -> {
 			residual[0] = state[0]*state[0] + state[1] - 3;

@@ -13,6 +13,111 @@ import jdistlib.matrix.FloatCsrMatrix;
 public class AdvancedLinearAlgebraBackendTest {
 	private final CpuComputeBackend backend = new CpuComputeBackend();
 
+	@Test @SuppressWarnings("deprecation")
+	public void rectangularMatrixUtilitiesUseTheContractedDimension() {
+		double[][] left = {{1, 2, 3}, {4, 5, 6}};
+		double[][] right = {{7}, {8}, {9}};
+		double[][] product = jdistlib.matrix.QMatrixUtils.calculateXY(left, right);
+		assertEquals(50, product[0][0], 0);
+		assertEquals(122, product[1][0], 0);
+		double[][] transposeProduct = jdistlib.matrix.QMatrixUtils.calculateXYt(left,
+				new double[][] {{7, 8, 9}});
+		assertArrayEquals(product[1], transposeProduct[1], 0);
+		org.junit.Assert.assertThrows(IllegalArgumentException.class,
+				() -> jdistlib.matrix.QMatrixUtils.calculateXY(left, new double[][] {{7}, {8}}));
+	}
+
+	@Test public void scaledFactorsPreserveSolutionsAndLogDeterminants() {
+		for (double scale : new double[] {1e-200, 1e200}) {
+			double[] matrix = {0, scale, 0.25 * scale, scale, 0, 0,
+					0.25 * scale, 0, 0.5 * scale};
+			double[] right = {2.75 * scale, scale, 1.75 * scale};
+			double[] solution = {1, 2, 3};
+			LuFactor lu = backend.dgetrf(matrix, 3);
+			SymmetricIndefiniteFactor ldl = backend.dsytrf(matrix, 3);
+			assertArrayEquals(solution, lu.solve(right), 1e-14);
+			assertArrayEquals(solution, ldl.solve(right), 1e-14);
+			assertEquals(-1, ldl.determinantSign());
+			assertEquals(3 * Math.log(scale) - Math.log(2), ldl.logAbsDeterminant(), 5e-13);
+		}
+	}
+
+	@Test public void qrPivotsWithUnrepresentableSquaredNorms() {
+		for (double scale : new double[] {1e-200, 1e200}) {
+			PivotedQrFactor factor = backend.dgeqp3(new double[] {scale, 2 * scale}, 1, 2);
+			assertArrayEquals(new int[] {1, 0}, factor.pivot());
+			assertEquals(1, factor.rank());
+		}
+		assertEquals(1, backend.dgeqp3(new double[] {0, 1e-200}, 1, 2).rank());
+		assertEquals(1, backend.sgeqp3(new float[] {0, 1e-30f}, 1, 2).rank());
+	}
+
+	@Test public void blockSolveKeepsRepresentableSolutionsForLargeRightSides() {
+		SymmetricIndefiniteFactor factor = backend.dsytrf(new double[] {0.2, 0.5, 0.5, -0.2}, 2);
+		double[] solution = factor.solve(new double[] {1e308, 0});
+		assertEquals(0.2 / 0.29, solution[0] / 1e308, 3e-16);
+		assertEquals(0.5 / 0.29, solution[1] / 1e308, 5e-16);
+	}
+
+	@Test public void offsetFloatBlasSuppressesZeroWeightedTerms() {
+		float[] destination = {17, Float.NaN};
+		backend.sgemm(MatrixTranspose.NONE, MatrixTranspose.NONE, 1, 1, 1,
+				1, new float[] {3}, 0, 1, new float[] {2}, 0, 1, 0, destination, 1, 1);
+		assertArrayEquals(new float[] {17, 6}, destination, 0);
+		backend.sgemv(MatrixTranspose.NONE, 1, 1, 0, new float[] {Float.NaN},
+				0, 1, new float[] {2}, 0, 1, 2, destination, 1, 1);
+		assertArrayEquals(new float[] {17, 12}, destination, 0);
+	}
+
+	@Test public void zeroAlphaAxpyKeepsTheDestinationIncludingSignedZero() {
+		double[] x = {Double.NaN, Double.NEGATIVE_INFINITY}, y = {-0.0, 3.0};
+		double[] result = backend.axpy(0.0, x, y);
+		assertTrue(result != y);
+		assertEquals(Double.doubleToRawLongBits(y[0]), Double.doubleToRawLongBits(result[0]));
+		backend.daxpy(1, -0.0, x, 1, 1, y, 1, 1);
+		assertEquals(3, y[1], 0);
+	}
+
+	@Test public void zeroAlphaTriangularSolvesClearOnlyTheOutputRegion() {
+		double[] matrix = {Double.NaN, 0, 0, Double.NaN};
+		double[] right = {1, Double.NaN, Double.NaN, 2, Double.NaN, Double.NaN, 3};
+		backend.dtrsm(MatrixSide.LEFT, MatrixTriangle.LOWER, MatrixTranspose.NONE,
+				MatrixDiagonal.NON_UNIT, 2, 2, 0, matrix, 0, 2, right, 1, 3);
+		assertArrayEquals(new double[] {1, 0, 0, 2, 0, 0, 3}, right, 0);
+		float[] single = {Float.NaN};
+		backend.strsm(MatrixSide.RIGHT, MatrixTriangle.UPPER, MatrixTranspose.TRANSPOSE,
+				MatrixDiagonal.NON_UNIT, 1, 1, 0, new float[] {0}, single);
+		assertEquals(0, single[0], 0);
+	}
+
+	@Test public void normsHandleNonfiniteValuesAndEmptyVectors() {
+		assertTrue(Double.isNaN(backend.dnrm2(2, new double[] {0, Double.NaN}, 0, 1)));
+		assertTrue(Float.isNaN(backend.snrm2(2, new float[] {Float.NaN, 0}, 0, 1)));
+		assertEquals(Double.POSITIVE_INFINITY, backend.dnrm2(2,
+				new double[] {Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY}, 0, 1), 0);
+		assertEquals(0, backend.dnrm2(0, new double[0], 0, 1), 0);
+	}
+
+	@Test public void saturatedLogisticLikelihoodRetainsItsSmallScore() {
+		LogisticRegressionBatchResult result = backend.logisticRegression(
+				new double[][] {{1}}, new double[] {1}, new double[][] {{40}}, 0);
+		assertEquals(-Math.log1p(Math.exp(-40)), result.logDensities()[0], 1e-32);
+		assertEquals(Math.exp(-40), result.gradients()[0][0], 1e-32);
+	}
+
+	@Test(expected = IllegalArgumentException.class)
+	public void matrixShapeProductMustFitTheSuppliedArray() {
+		backend.dpotrf(new double[0], 65536);
+	}
+
+	@Test public void denseToCsrPreservesNaNsAndRejectsNaNTolerance() {
+		double[] dense = {0, Double.NaN, -0.25};
+		CsrMatrix matrix = CsrMatrix.fromDense(1, 3, dense, 0.25);
+		assertArrayEquals(new double[] {0, Double.NaN, 0}, matrix.toDense(), 0);
+		org.junit.Assert.assertThrows(IllegalArgumentException.class,
+				() -> CsrMatrix.fromDense(1, 3, dense, Double.NaN));
+	}
+
 	@Test public void remainingLevelOneOperationsHonorStridesAndAliasing() {
 		double[] values = {1,99,-3,99,2}; backend.dscal(3,2,values,0,2);
 		assertArrayEquals(new double[]{2,99,-6,99,4},values,0);

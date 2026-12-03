@@ -20,11 +20,12 @@ public final class DistributionAggregation {
 
 	/** Exact convolution of finite integer-valued atom-aware distributions. */
 	public static DistributionApproximation exactDiscreteConvolution(GenericDistribution... distributions){
-		if(distributions==null||distributions.length==0)throw new IllegalArgumentException("at least one distribution required");double[] result={1.0};int origin=0,evaluations=0;
+		if(distributions==null||distributions.length==0)throw new IllegalArgumentException("at least one distribution required");double[] result={1.0};double origin=0;int evaluations=0;
 		for(GenericDistribution distribution:distributions){if(!(distribution instanceof AtomAwareDistribution)||!(distribution instanceof SupportedDistribution))throw new IllegalArgumentException("finite atom-aware support required");
-			SupportedDistribution support=(SupportedDistribution)distribution;double lo=support.getLowerBound(),hi=support.getUpperBound();if(!Double.isFinite(lo)||!Double.isFinite(hi)||lo!=Math.rint(lo)||hi!=Math.rint(hi)||hi-lo>100000)throw new IllegalArgumentException("finite integer support required");
-			int lower=(int)lo,upper=(int)hi;double[] mass=new double[upper-lower+1];for(int i=0;i<mass.length;i++){mass[i]=((AtomAwareDistribution)distribution).atomProbability(lower+i);evaluations++;}
-			result=directConvolution(result,mass);origin+=lower;}
+			SupportedDistribution support=(SupportedDistribution)distribution;double lo=support.getLowerBound(),hi=support.getUpperBound();if(!Double.isFinite(lo)||!Double.isFinite(hi)||lo!=Math.rint(lo)||hi!=Math.rint(hi)||hi<lo||hi-lo>100000)throw new IllegalArgumentException("finite integer support required");
+			double[] mass=new double[(int)(hi-lo)+1];for(int i=0;i<mass.length;i++){mass[i]=((AtomAwareDistribution)distribution).atomProbability(lo+i);evaluations++;}
+			validateMass(mass);
+			result=directConvolution(result,mass);origin+=lo;}
 		return new DistributionApproximation(new FiniteGridDistribution(origin,1.0,result),new NumericalEstimate(1.0,0.0,true,evaluations,"exact-finite-discrete-convolution",""),0L);}
 
 	/** Linear (non-cyclic) FFT convolution of two equal-step probability grids. */
@@ -39,10 +40,25 @@ public final class DistributionAggregation {
 	public static DistributionApproximation panjerCompound(double a,double b,double countAtZero,double[] severity,int maximumLoss){
 		if(!Double.isFinite(a+b)||!(countAtZero>0.0&&countAtZero<=1.0)||severity==null||severity.length==0||maximumLoss<0)throw new IllegalArgumentException("invalid Panjer request");validateMass(severity);
 		double f0=severity[0],denominator=1.0-a*f0;if(!(denominator>0.0))throw new IllegalArgumentException("Panjer denominator must be positive");double[] aggregate=new double[maximumLoss+1];
-		double countProbability=countAtZero,power=1.0;aggregate[0]=countAtZero;int countTerms=0;for(int n=1;n<100000;n++){countProbability*=a+b/n;if(countProbability<-1e-14||!Double.isFinite(countProbability))throw new IllegalArgumentException("parameters do not define a Panjer count law");countProbability=Math.max(0.0,countProbability);power*=f0;double term=countProbability*power;aggregate[0]+=term;countTerms=n;if(countProbability==0.0||(n>100&&term<1e-15))break;}
+		if (a >= 1.0 || a + b < 0.0)
+			throw new IllegalArgumentException("parameters do not define a Panjer count law");
+		if (a < 0.0) {
+			double trials = -(a + b) / a;
+			if (Math.abs(trials - Math.rint(trials)) > 8.0 * Math.ulp(trials))
+				throw new IllegalArgumentException("binomial Panjer law requires an integral number of trials");
+		}
+		// The count PGF satisfies (1-a*z) G'(z) = (a+b) G(z).
+		// Summing its terms from zero can stop far before the mode for large counts.
+		double logZero = -(a + b) * (a == 0.0 ? 1.0 : -Math.log1p(-a) / a);
+		if (!Double.isFinite(logZero) || (Math.abs(Math.log(countAtZero) - logZero) > 1e-10
+				* Math.max(1.0, Math.abs(logZero)) && Math.exp(logZero) != countAtZero))
+			throw new IllegalArgumentException("countAtZero is inconsistent with the Panjer count law");
+		double af0 = a * f0;
+		double logRatio = (a + b) * f0 * (af0 == 0.0 ? 1.0 : -Math.log1p(-af0) / af0);
+		aggregate[0] = f0 == 0.0 ? countAtZero : f0 == 1.0 ? 1.0 : Math.exp(logZero + logRatio);
 		for(int k=1;k<=maximumLoss;k++){double sum=0.0;for(int j=1;j<=k&&j<severity.length;j++)sum+=(a+b*j/(double)k)*severity[j]*aggregate[k-j];aggregate[k]=Math.max(0.0,sum/denominator);}
 		double retained=0.0;for(double value:aggregate)retained+=value;double omitted=Math.max(0.0,1.0-retained);
-		return new DistributionApproximation(new FiniteGridDistribution(0.0,1.0,aggregate),new NumericalEstimate(retained,omitted,omitted<1e-8,maximumLoss+countTerms,"Panjer-(a,b,0)-recursion",omitted<1e-8?"":"aggregate tail truncated"),0L);}
+		return new DistributionApproximation(new FiniteGridDistribution(0.0,1.0,aggregate),new NumericalEstimate(retained,omitted,omitted<1e-8,maximumLoss+1,"Panjer-(a,b,0)-recursion",omitted<1e-8?"":"aggregate tail truncated"),0L);}
 
 	/** Fourier-cosine density discretization on a caller-declared finite interval. */
 	public static DistributionApproximation cosInversion(TransformDistribution distribution,double lower,double upper,int bins,int terms){

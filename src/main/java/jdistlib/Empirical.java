@@ -25,34 +25,47 @@ public class Empirical extends GenericDistribution {
 
 	@Override public double density(double x, boolean log) {
 		if (Double.isNaN(x)) return Double.NaN;
-		int count = 0;
-		for (double value : sample) if (Math.abs(value - x) < 1.4901161193847656e-8) count++;
+		int count = bound(x, true) - bound(x, false);
 		double result = count / (double) sample.length;
 		return log ? Math.log(result) : result;
 	}
 
-	@Override public double cumulative(double x, boolean lowerTail, boolean logP) {
-		if (Double.isNaN(x)) return Double.NaN;
+	private int bound(double x, boolean inclusive) {
 		int low = 0;
 		int high = sample.length;
 		while (low < high) {
 			int middle = (low + high) >>> 1;
-			if (sample[middle] <= x) low = middle + 1;
+			if (sample[middle] < x || (inclusive && sample[middle] == x)) low = middle + 1;
 			else high = middle;
 		}
-		double result = low / (double) sample.length;
-		if (!lowerTail) result = 1.0 - result;
-		return logP ? Math.log(result) : result;
+		return low;
+	}
+
+	@Override public double cumulative(double x, boolean lowerTail, boolean logP) {
+		if (Double.isNaN(x)) return Double.NaN;
+		int below = bound(x, true);
+		int count = lowerTail ? below : sample.length - below;
+		return probability(count, logP);
+	}
+
+	private double probability(int count, boolean logP) {
+		double fraction = count / (double) sample.length;
+		if (!logP) return fraction;
+		return count > sample.length / 2
+				? Math.log1p(-(sample.length - count) / (double) sample.length) : Math.log(fraction);
 	}
 
 	/** Uses the inverse empirical CDF (R quantile type 1). */
 	@Override public double quantile(double p, boolean lowerTail, boolean logP) {
 		if (DistributionUtil.invalidProbability(p, logP)) return Double.NaN;
-		double probability = logP ? Math.exp(p) : p;
-		if (!lowerTail) probability = logP ? -Math.expm1(p) : 1.0 - p;
-		if (probability <= 0.0) return sample[0];
-		int index = (int) Math.ceil(probability * sample.length) - 1;
-		return sample[Math.min(index, sample.length - 1)];
+		int low = 0, high = sample.length - 1;
+		while (low < high) {
+			int mid = (low + high) >>> 1;
+			double tail = probability(lowerTail ? mid + 1 : sample.length - mid - 1, logP);
+			if (lowerTail ? tail < p : tail > p) low = mid + 1;
+			else high = mid;
+		}
+		return sample[low];
 	}
 
 	public static double random(double[] sample, RandomEngine random) {

@@ -13,6 +13,64 @@ import jdistlib.rng.MersenneTwister;
 
 public class ContributedPackageDistributionsTest {
 	@Test
+	public void finiteLawsRespectAtomsAndSmallTails() {
+		double[] outcomes = {5, 2, -0.0, 0.0, 7};
+		double[] weights = {1e-100, 0, 1, 1, 0};
+		Categorical categorical = new Categorical(outcomes, weights);
+		weights[0] = 0;
+		assertEquals(5e-101, categorical.survival(0, false), 0);
+		assertEquals(-5e-101, categorical.cumulative(0, true, true), 0);
+		assertEquals(5, categorical.quantile(1e-101, false, false), 0);
+		assertEquals(5, categorical.quantile(1), 0);
+		assertTrue(Double.isNaN(categorical.quantile(Double.NaN)));
+		assertEquals(.5, Categorical.density(1, new double[]{1, 2},
+				new double[]{Double.MAX_VALUE, Double.MAX_VALUE}, false), 0);
+		Empirical empirical = new Empirical(new double[]{-0.0, 0.0, 1, Math.nextUp(1.0)});
+		assertEquals(.5, empirical.density(0, false), 0);
+		assertEquals(.25, empirical.density(1, false), 0);
+		assertEquals(0, empirical.density(Math.nextDown(1.0), false), 0);
+		assertTrue(Double.isNaN(empirical.quantile(Double.NaN)));
+		double[] ranks = new double[100];
+		for (int i = 0; i < ranks.length; i++) ranks[i] = i;
+		Empirical ordered = new Empirical(ranks);
+		for (double value : ranks) for (boolean lower : new boolean[]{true,false})
+			for (boolean log : new boolean[]{true,false})
+				assertEquals(value, ordered.quantile(ordered.cumulative(value, lower, log), lower, log), 0);
+	}
+
+	@Test
+	public void poissonBinomialRetainsLogTailsAndRejectsInvalidParameters() {
+		double[] fair = new double[1200];
+		java.util.Arrays.fill(fair, .5);
+		PoissonBinomial distribution = new PoissonBinomial(fair);
+		double allHeads = -1200 * Math.log(2);
+		assertEquals(allHeads, distribution.density(1200, true), 4e-11);
+		assertEquals(allHeads, distribution.cumulative(1199, false, true), 4e-11);
+		assertEquals(allHeads + Math.log(1201), distribution.cumulative(1, true, true), 4e-11);
+		assertEquals(1200, distribution.quantile(allHeads - 1, false, true), 0);
+		assertTrue(Double.isNaN(PoissonBinomial.quantile(0, new double[]{2}, true, false)));
+		MersenneTwister bulk = new MersenneTwister(904), scalar = new MersenneTwister(904);
+		double[] probabilities = {0, .2, 1, .8, .5};
+		for (double draw : PoissonBinomial.random(30, probabilities, bulk)) {
+			assertEquals(PoissonBinomial.random(probabilities, scalar), draw, 0);
+		}
+		assertEquals(scalar.nextDouble(), bulk.nextDouble(), 0);
+	}
+
+	@Test(timeout=3000)
+	public void poissonBinomialCanSampleManyTrialsWithoutComputingAMassTable() {
+		double[] certain = new double[100000];
+		java.util.Arrays.fill(certain, 1.0);
+		assertEquals(certain.length, new PoissonBinomial(certain).random(), 0);
+	}
+
+	@Test(timeout=2000)
+	public void discreteQuantileTerminatesBeyondUnitResolution() {
+		double cutoff = Math.nextUp(Math.pow(2, 54));
+		assertEquals(cutoff, DistributionUtil.discreteQuantile(.5, true, false,
+				0, Double.POSITIVE_INFINITY, (x, lt, lp) -> x >= cutoff ? 1 : 0), 0);
+	}
+	@Test
 	public void maxwellBoltzmannScaleMatchesMaxwellRateParameterization() {
 		double sigma = 2.5;
 		double rate = 1.0 / (sigma * sigma);

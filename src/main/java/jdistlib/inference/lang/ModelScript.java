@@ -3192,8 +3192,7 @@ public final class ModelScript {
 		static Diff atomic(double value, Diff[] inputs, double[] partials) {
 			ReverseContext reverse = REVERSE.get();
 			if (!reverse.active()) {
-				double[] derivative = new double[reverse.dimension];
-				if (inputs.length > 0) derivative = new double[inputs[0].gradient.length];
+				double[] derivative = new double[inputs.length > 0 ? inputs[0].gradient.length : reverse.dimension];
 				for (int input = 0; input < inputs.length; input++) for (int i = 0; i < derivative.length; i++)
 					derivative[i] += partials[input] * inputs[input].gradient[i];
 				return new Diff(value, derivative);
@@ -3208,10 +3207,12 @@ public final class ModelScript {
 		Diff subtract(Diff other) { return combine(value - other.value, 1.0, other, -1.0); }
 		Diff multiply(Diff other) { return combine(value * other.value, other.value, other, value); }
 		Diff multiply(double other) { return scale(value * other, other); }
-		Diff divide(Diff other) { return combine(value / other.value, 1.0 / other.value,
-				other, -value / (other.value * other.value)); }
+		Diff divide(Diff other) {
+			double quotient = value / other.value;
+			return combine(quotient, 1.0 / other.value, other, -quotient / other.value);
+		}
 		Diff negate() { return scale(-value, -1.0); }
-		Diff inverse() { return scale(1.0 / value, -1.0 / (value * value)); }
+		Diff inverse() { double result = 1.0 / value; return scale(result, -result / value); }
 		Diff exp() { double result = Math.exp(value); return scale(result, result); }
 		Diff log() { return scale(Math.log(value), 1.0 / value); }
 		Diff sqrt() { double result = Math.sqrt(value); return scale(result, 0.5 / result); }
@@ -3224,10 +3225,17 @@ public final class ModelScript {
 		Diff tan() { double result = Math.tan(value); return scale(result, 1.0 + result * result); }
 		Diff asin() { return scale(Math.asin(value), 1.0 / Math.sqrt(1.0 - value * value)); }
 		Diff acos() { return scale(Math.acos(value), -1.0 / Math.sqrt(1.0 - value * value)); }
-		Diff atan() { return scale(Math.atan(value), 1.0 / (1.0 + value * value)); }
+		Diff atan() {
+			double partial = Math.abs(value) > 1.0 ? (1.0 / value) / (value + 1.0 / value)
+					: 1.0 / (1.0 + value * value);
+			return scale(Math.atan(value), partial);
+		}
 		Diff sinh() { return scale(Math.sinh(value), Math.cosh(value)); }
 		Diff cosh() { return scale(Math.cosh(value), Math.sinh(value)); }
-		Diff tanh() { double result = Math.tanh(value); return scale(result, 1.0 - result * result); }
+		Diff tanh() {
+			double inverseCosh = 1.0 / Math.cosh(value);
+			return scale(Math.tanh(value), inverseCosh * inverseCosh);
+		}
 		Diff erf() { return scale(jdistlib.math.MathFunctions.erf__(value),
 				2.0 / Math.sqrt(Math.PI) * Math.exp(-value * value)); }
 		Diff erfc() { return scale(jdistlib.math.MathFunctions.erfc1(0, value),

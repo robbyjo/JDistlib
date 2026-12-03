@@ -17,12 +17,10 @@
  */
 package jdistlib.util;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 
 import jdistlib.rng.MersenneTwister;
@@ -37,25 +35,18 @@ public class Utilities {
 	public enum RankTies { AVERAGE, MAX, MIN }
 
 	public static final int[] colon(int from, int to) {
-		int n = Math.abs(to - from) + 1;
-		int[] d = new int[n];
-		int inc = to > from ? 1 : -1;
-		for (int i = 0 ; i < n; i++)
-			d[i] = from + i*inc;
-		return d;
+		return seq(from, to, to >= from ? 1 : -1);
 	}
 
 	public static final double[] colon(double from, double to) {
-		int n = (int) (Math.abs(to - from) + 1);
-		double[] d = new double[n];
-		int inc = to > from ? 1 : -1;
-		for (int i = 0 ; i < n; i++)
-			d[i] = from + i*inc;
-		return d;
+		return seq(from, to, to >= from ? 1.0 : -1.0);
 	}
 
 	public static final int[] seq(int from, int to, int by) {
-		int n = (to - from) / by + 1;
+		long span = (long) to - from;
+		if (by == 0 || (span != 0 && ((span > 0) != (by > 0))))
+			throw new IllegalArgumentException("step must point towards the endpoint");
+		int n = Math.toIntExact(span / by + 1);
 		int[] d = new int[n];
 		for (int i = 0 ; i < n; i++)
 			d[i] = from + i * by;
@@ -64,17 +55,32 @@ public class Utilities {
 
 	public static final double[] seq_int(double from, double to, int length_out) {
 		double[] d = new double[length_out];
-		double delta = (to - from) / (length_out - 1.0);
-		for (int i = 0 ; i < length_out; i++)
-			d[i] = from + i * delta;
+		if (length_out == 0) return d;
+		d[0] = from;
+		if (length_out == 1) return d;
+		double span = to - from;
+		for (int i = 1 ; i < length_out - 1; i++) {
+			double t = i / (length_out - 1.0);
+			d[i] = Double.isFinite(span) ? from + t * span : (1 - t) * from + t * to;
+		}
+		d[length_out - 1] = to;
 		return d;
 	}
 
 	public static final double[] seq(double from, double to, double by) {
-		int n = (int) Math.ceil((to - from + 1e-15) / by);
+		if (!Double.isFinite(from) || !Double.isFinite(to) || !Double.isFinite(by) || by == 0
+				|| (from < to && by < 0) || (from > to && by > 0))
+			throw new IllegalArgumentException("finite endpoints and a directed nonzero step required");
+		double span = to - from;
+		double steps = Double.isFinite(span) ? span / by : to / by - from / by;
+		if (steps >= Integer.MAX_VALUE) throw new IllegalArgumentException("sequence too long");
+		int n = (int) Math.floor(steps + Math.ulp(steps)) + 1;
 		double[] d = new double[n];
-		for (int i = 0 ; i < n; i++)
-			d[i] = from + i * by;
+		for (int i = 0 ; i < n; i++) {
+			double offset = i * by;
+			double value = Double.isFinite(offset) ? from + offset : (from * 0.5 + i * (by * 0.5)) * 2;
+			d[i] = by > 0 ? Math.min(to, value) : Math.max(to, value);
+		}
 		return d;
 	}
 
@@ -119,15 +125,15 @@ public class Utilities {
 	}
 
 	public static final double[] rep(double[] v, int n) {
-		double[] r = new double[n * v.length];
+		double[] r = new double[Math.multiplyExact(n, v.length)];
 		for (int i = 0; i < n; i++)
-			System.arraycopy(v, 0, r, i * n, v.length);
+			System.arraycopy(v, 0, r, i * v.length, v.length);
 		return r;
 	}
 
 	public static final double[] rep_each(double[] v, int n) {
 		int vn = v.length;
-		double[] r = new double[vn * n];
+		double[] r = new double[Math.multiplyExact(vn, n)];
 		for (int i = 0; i < vn; i++) {
 			double vi = v[i];
 			for (int j = 0; j < n; j++)
@@ -138,7 +144,7 @@ public class Utilities {
 
 	public static final int[] rep_each(int[] v, int n) {
 		int vn = v.length;
-		int[] r = new int[vn * n];
+		int[] r = new int[Math.multiplyExact(vn, n)];
 		for (int i = 0; i < vn; i++) {
 			int vi = v[i];
 			for (int j = 0; j < n; j++)
@@ -175,439 +181,146 @@ public class Utilities {
 	}
 
 	/**
-	 * Sort data using radix sort
-	 * @param data
+	 * Stable byte-wise radix sort on unsigned 64-bit keys. Eight passes leave
+	 * the final result in the original arrays.
 	 */
+	private static void radixSort(long[] keys, int[] index) {
+		int n = keys.length;
+		if (n < 2) return;
+		long[] nextKeys = new long[n];
+		int[] nextIndex = index == null ? null : new int[n];
+		int[] counts = new int[256];
+		for (int shift = 0; shift < 64; shift += 8) {
+			Arrays.fill(counts, 0);
+			for (long key : keys) counts[(int) (key >>> shift) & 255]++;
+			for (int i = 1; i < counts.length; i++) counts[i] += counts[i - 1];
+			for (int i = n - 1; i >= 0; i--) {
+				int position = --counts[(int) (keys[i] >>> shift) & 255];
+				nextKeys[position] = keys[i];
+				if (index != null) nextIndex[position] = index[i];
+			}
+			long[] swap = keys;
+			keys = nextKeys;
+			nextKeys = swap;
+			int[] swapIndex = index;
+			index = nextIndex;
+			nextIndex = swapIndex;
+		}
+	}
+
+	private static void checkLength(int size, int[] index) {
+		if (index != null && index.length < size)
+			throw new IllegalArgumentException("index must have at least as many elements as data");
+	}
+
 	public static final void sort(double[] data) {
-		// N=5*10^8: Radix = 9919, Quick = 16971 (ms).
-		int
-			n = data.length,
-			numBins = (int) Math.max(4,Math.min(10, Math.round(Math.log(n) / (2 * Math.log(2)))));
-		long[]
-			a = new long[n],
-			b = new long[n];
-		for (int i = 0; i < n; i++)
-			a[i] = Double.doubleToLongBits(data[i]);
-		for (long mask = ~(-1L << numBins), rshift = 0L; mask != 0; mask <<= numBins, rshift += numBins) {
-			int[] cntarray = new int[1 << numBins];
-			for (int p = 0; p < n; ++p)
-				++cntarray[(int) ((a[p] & mask) >>> rshift)];
-			for (int i = 1; i < cntarray.length; ++i)
-				cntarray[i] += cntarray[i-1];
-			for (int p = n-1; p >= 0; --p) {
-				int key = (int) ((a[p] & mask) >>> rshift);
-				--cntarray[key];
-				b[cntarray[key]] = a[p];
-			}
-			long[] temp = b; b = a; a = temp;
-		}
-
-		int numNegs = 0;
-		// Negatives are always placed at the end of the array in the reverse order.
-		// So, scan to find the point
-		if (a[n - 1] < 0)
-			for (int i = n - 1; a[i] < 0 && i > 0; i--)
-				data[numNegs++] = Double.longBitsToDouble(a[i]);
-		if (numNegs > 0)
-			for (int i = numNegs; i < n; i++)
-				data[i] = Double.longBitsToDouble(a[i - numNegs]);
-		else
-			for (int i = 0; i < n; i++)
-				data[i] = Double.longBitsToDouble(a[i]);
+		if (data.length < 256) Arrays.sort(data);
+		else sort(data, (int[]) null);
 	}
 
-	/**
-	 * Sort using radix sort
-	 * @param data
-	 * @param idx an index of data, of the same length, useful to sort an entire table
-	 */
-	public static final void sort(double[] data, int[] idx) {
-		// N=5*10^8: Radix = 9919, Quick = 16971 (ms).
-		int
-			n = data.length,
-			numBins = (int) Math.max(4,Math.min(10, Math.round(Math.log(n) / (2 * Math.log(2)))));
-		long[]
-			a = new long[n],
-			b = new long[n];
-		int[]
-			idx_a = new int[n],
-			idx_b = new int[n];
-		for (int i = 0; i < n; i++) {
-			a[i] = Double.doubleToLongBits(data[i]);
-			idx_a[i] = idx[i];
+	public static final void sort(double[] data, int[] index) {
+		checkLength(data.length, index);
+		int first = 1;
+		while (first < data.length && Double.compare(data[first - 1], data[first]) <= 0) first++;
+		if (first >= data.length) return;
+		if (data.length <= 32) {
+			for (int i = first; i < data.length; i++) {
+				double value = data[i];
+				int tag = index == null ? 0 : index[i];
+				int j = i;
+				while (j > 0 && Double.compare(data[j - 1], value) > 0) {
+					data[j] = data[j - 1];
+					if (index != null) index[j] = index[j - 1];
+					j--;
+				}
+				data[j] = value;
+				if (index != null) index[j] = tag;
+			}
+			return;
 		}
-		for (long mask = ~(-1L << numBins), rshift = 0L; mask != 0; mask <<= numBins, rshift += numBins) {
-			int[] cntarray = new int[1 << numBins];
-			for (int p = 0; p < n; ++p)
-				++cntarray[(int) ((a[p] & mask) >>> rshift)];
-			for (int i = 1; i < cntarray.length; ++i)
-				cntarray[i] += cntarray[i-1];
-			for (int p = n-1; p >= 0; --p) {
-				int key = (int) ((a[p] & mask) >>> rshift);
-				--cntarray[key];
-				b[cntarray[key]] = a[p];
-				idx_b[cntarray[key]] = idx_a[p];
-			}
-			long[] temp = b; b = a; a = temp;
-			int[] temp_idx = idx_b; idx_b = idx_a; idx_a = temp_idx;
+		long[] keys = new long[data.length];
+		for (int i = 0; i < data.length; i++) {
+			long bits = Double.doubleToLongBits(data[i]);
+			keys[i] = bits ^ (bits < 0 ? -1L : Long.MIN_VALUE);
 		}
-
-		int numNegs = 0;
-		// Negatives are always placed at the end of the array in the reverse order.
-		// So, scan to find the point
-		if (a[n - 1] < 0)
-			for (int i = n - 1; a[i] < 0 && i > 0; i--) {
-				data[numNegs] = Double.longBitsToDouble(a[i]);
-				idx[numNegs++] = idx_a[i];
-			}
-		if (numNegs > 0)
-			for (int i = numNegs; i < n; i++) {
-				data[i] = Double.longBitsToDouble(a[i - numNegs]);
-				idx[i] = idx_a[i - numNegs];
-			}
-		else
-			for (int i = 0; i < n; i++) {
-				data[i] = Double.longBitsToDouble(a[i]);
-				idx[i] = idx_a[i];
-			}
-	}
-
-	/**
-	 * Sort using radix sort
-	 * @param data
-	 * @param obj an auxiliary array of objects
-	 */
-	@SuppressWarnings("unchecked")
-	public static final <T> void sort(double[] data, T[] obj) {
-		// N=5*10^8: Radix = 9919, Quick = 16971 (ms).
-		int
-			n = data.length,
-			numBins = (int) Math.max(4,Math.min(10, Math.round(Math.log(n) / (2 * Math.log(2)))));
-		long[]
-			a = new long[n],
-			b = new long[n];
-		Object[]
-			idx_a = new Object[n],
-			idx_b = new Object[n];
-		for (int i = 0; i < n; i++) {
-			a[i] = Double.doubleToLongBits(data[i]);
-			idx_a[i] = obj[i];
-		}
-		for (long mask = ~(-1L << numBins), rshift = 0L; mask != 0; mask <<= numBins, rshift += numBins) {
-			int[] cntarray = new int[1 << numBins];
-			for (int p = 0; p < n; ++p)
-				++cntarray[(int) ((a[p] & mask) >>> rshift)];
-			for (int i = 1; i < cntarray.length; ++i)
-				cntarray[i] += cntarray[i-1];
-			for (int p = n-1; p >= 0; --p) {
-				int key = (int) ((a[p] & mask) >>> rshift);
-				--cntarray[key];
-				b[cntarray[key]] = a[p];
-				idx_b[cntarray[key]] = idx_a[p];
-			}
-			long[] temp = b; b = a; a = temp;
-			Object[] temp_idx = idx_b; idx_b = idx_a; idx_a = temp_idx;
-		}
-
-		int numNegs = 0;
-		// Negatives are always placed at the end of the array in the reverse order.
-		// So, scan to find the point
-		if (a[n - 1] < 0)
-			for (int i = n - 1; a[i] < 0 && i > 0; i--) {
-				data[numNegs] = Double.longBitsToDouble(a[i]);
-				obj[numNegs++] = (T) idx_a[i];
-			}
-		if (numNegs > 0)
-			for (int i = numNegs; i < n; i++) {
-				data[i] = Double.longBitsToDouble(a[i - numNegs]);
-				obj[i] = (T) idx_a[i - numNegs];
-			}
-		else
-			for (int i = 0; i < n; i++) {
-				data[i] = Double.longBitsToDouble(a[i]);
-				obj[i] = (T) idx_a[i];
-			}
-	}
-
-	/**
-	 * Radix sort
-	 * @param a
-	 */
-	public static final void sort(int[] a) {
-		int
-			n = a.length,
-			// Roby's modification: Optimum number of bins
-			numBins = (int) Math.max(4,Math.min(10, Math.round(Math.log(n) / (2 * Math.log(2))))),
-			b[] = new int[n],
-			b_orig[] = b;
-		for (int mask = ~(-1 << numBins), rshift = 0; mask != 0; mask <<= numBins, rshift += numBins) {
-			int[] cntarray = new int[1 << numBins];
-			for (int p = 0; p < n; ++p)
-				++cntarray[(a[p] & mask) >>> rshift]; // RJ's fix to handle negatives
-			for (int i = 1; i < cntarray.length; ++i)
-				cntarray[i] += cntarray[i-1];
-			for (int p = n-1; p >= 0; --p) {
-				int key = (a[p] & mask) >>> rshift; // RJ's fix to handle negatives
-				--cntarray[key];
-				b[cntarray[key]] = a[p];
-			}
-			int[] temp = b; b = a; a = temp;
-		}
-		if (a == b_orig)
-			System.arraycopy(a, 0, b, 0, n);
-		int numNegs = 0;
-		// Negatives are always placed at the end of the array in the correct order.
-		// So, scan to find the point
-		for (int i = n - 1; a[i] < 0 && i > 0; i--, numNegs++) ;
-		if (numNegs > 0) {
-			System.arraycopy(a, n - numNegs, b, 0, numNegs);
-			System.arraycopy(a, 0, a, numNegs, n - numNegs);
-			System.arraycopy(b, 0, a, 0, numNegs);
+		radixSort(keys, index);
+		for (int i = 0; i < data.length; i++) {
+			long bits = keys[i] ^ (keys[i] < 0 ? Long.MIN_VALUE : -1L);
+			data[i] = Double.longBitsToDouble(bits);
 		}
 	}
 
-	public static final void sort(int[] data, int[] idx) {
-		// N=5*10^8: Radix = 9919, Quick = 16971 (ms).
-		int
-			n = data.length,
-			numBins = (int) Math.max(4,Math.min(10, Math.round(Math.log(n) / (2 * Math.log(2)))));
-		int[]
-			a = new int[n],
-			b = new int[n];
-		int[]
-			idx_a = new int[n],
-			idx_b = new int[n];
-		for (int i = 0; i < n; i++) {
-			a[i] = data[i];
-			idx_a[i] = idx[i];
-		}
-		for (int mask = ~(-1 << numBins), rshift = 0; mask != 0; mask <<= numBins, rshift += numBins) {
-			int[] cntarray = new int[1 << numBins];
-			for (int p = 0; p < n; ++p)
-				++cntarray[(int) ((a[p] & mask) >>> rshift)];
-			for (int i = 1; i < cntarray.length; ++i)
-				cntarray[i] += cntarray[i-1];
-			for (int p = n-1; p >= 0; --p) {
-				int key = (int) ((a[p] & mask) >>> rshift);
-				--cntarray[key];
-				b[cntarray[key]] = a[p];
-				idx_b[cntarray[key]] = idx_a[p];
-			}
-			int[] temp = b; b = a; a = temp;
-			int[] temp_idx = idx_b; idx_b = idx_a; idx_a = temp_idx;
-		}
-
-		int numNegs = 0;
-		// Negatives are always placed at the end of the array in the reverse order.
-		// So, scan to find the point
-		if (a[n - 1] < 0)
-			for (int i = n - 1; a[i] < 0 && i > 0; i--) {
-				data[numNegs] = a[i];
-				idx[numNegs++] = idx_a[i];
-			}
-		if (numNegs > 0)
-			for (int i = numNegs; i < n; i++) {
-				data[i] = a[i - numNegs];
-				idx[i] = idx_a[i - numNegs];
-			}
-		else
-			for (int i = 0; i < n; i++) {
-				data[i] = a[i];
-				idx[i] = idx_a[i];
-			}
+	public static final void sort(int[] data) {
+		if (data.length < 256) Arrays.sort(data);
+		else sort(data, (int[]) null);
 	}
 
-	@SuppressWarnings("unchecked")
-	public static final <T> void sort(int[] data, T[] idx) {
-		// N=5*10^8: Radix = 9919, Quick = 16971 (ms).
-		int
-			n = data.length,
-			numBins = (int) Math.max(4,Math.min(10, Math.round(Math.log(n) / (2 * Math.log(2)))));
-		int[]
-			a = new int[n],
-			b = new int[n];
-		Object[]
-			idx_a = new Object[n],
-			idx_b = new Object[n];
-		for (int i = 0; i < n; i++) {
-			a[i] = data[i];
-			idx_a[i] = idx[i];
-		}
-		for (int mask = ~(-1 << numBins), rshift = 0; mask != 0; mask <<= numBins, rshift += numBins) {
-			int[] cntarray = new int[1 << numBins];
-			for (int p = 0; p < n; ++p)
-				++cntarray[(int) ((a[p] & mask) >>> rshift)];
-			for (int i = 1; i < cntarray.length; ++i)
-				cntarray[i] += cntarray[i-1];
-			for (int p = n-1; p >= 0; --p) {
-				int key = (int) ((a[p] & mask) >>> rshift);
-				--cntarray[key];
-				b[cntarray[key]] = a[p];
-				idx_b[cntarray[key]] = idx_a[p];
+	public static final void sort(int[] data, int[] index) {
+		checkLength(data.length, index);
+		int[] source = data, next = new int[data.length];
+		if (index == data) index = null;
+		int[] nextIndex = index == null ? null : new int[data.length];
+		int[] counts = new int[256];
+		for (int shift = 0; shift < 32; shift += 8) {
+			Arrays.fill(counts, 0);
+			for (int key : source) counts[((key ^ Integer.MIN_VALUE) >>> shift) & 255]++;
+			for (int i = 1; i < counts.length; i++) counts[i] += counts[i - 1];
+			for (int i = data.length - 1; i >= 0; i--) {
+				int position = --counts[((source[i] ^ Integer.MIN_VALUE) >>> shift) & 255];
+				next[position] = source[i];
+				if (index != null) nextIndex[position] = index[i];
 			}
-			int[] temp = b; b = a; a = temp;
-			Object[] temp_idx = idx_b; idx_b = idx_a; idx_a = temp_idx;
-		}
-
-		int numNegs = 0;
-		// Negatives are always placed at the end of the array in the reverse order.
-		// So, scan to find the point
-		if (a[n - 1] < 0)
-			for (int i = n - 1; a[i] < 0 && i > 0; i--) {
-				data[numNegs] = a[i];
-				idx[numNegs++] = (T) idx_a[i];
-			}
-		if (numNegs > 0)
-			for (int i = numNegs; i < n; i++) {
-				data[i] = a[i - numNegs];
-				idx[i] = (T) idx_a[i - numNegs];
-			}
-		else
-			for (int i = 0; i < n; i++) {
-				data[i] = a[i];
-				idx[i] = (T) idx_a[i];
-			}
-	}
-
-	/**
-	 * Radix sort
-	 * @param a
-	 */
-	public static final void sort(long[] a) {
-		int
-			n = a.length,
-			// Roby's modification: Optimum number of bins
-			numBins = (int) Math.max(4,Math.min(10, Math.round(Math.log(n) / (2 * Math.log(2)))));
-		long
-			b[] = new long[n],
-			b_orig[] = b;
-		for (long mask = ~(-1L << numBins), rshift = 0L; mask != 0; mask <<= numBins, rshift += numBins) {
-			int[] cntarray = new int[1 << numBins];
-			for (int p = 0; p < n; ++p)
-				++cntarray[(int) ((a[p] & mask) >>> rshift)]; // RJ's fix to handle negatives
-			for (int i = 1; i < cntarray.length; ++i)
-				cntarray[i] += cntarray[i-1];
-			for (int p = n-1; p >= 0; --p) {
-				int key = (int) ((a[p] & mask) >>> rshift); // RJ's fix to handle negatives
-				--cntarray[key];
-				b[cntarray[key]] = a[p];
-			}
-			long[] temp = b; b = a; a = temp;
-		}
-		if (a == b_orig)
-			System.arraycopy(a, 0, b, 0, n);
-		int numNegs = 0;
-		// Negatives are always placed at the end of the array in the correct order.
-		// So, scan to find the point
-		for (int i = n - 1; a[i] < 0 && i > 0; i--, numNegs++) ;
-		if (numNegs > 0) {
-			System.arraycopy(a, n - numNegs, b, 0, numNegs);
-			System.arraycopy(a, 0, a, numNegs, n - numNegs);
-			System.arraycopy(b, 0, a, 0, numNegs);
+			int[] swap = source;
+			source = next;
+			next = swap;
+			swap = index;
+			index = nextIndex;
+			nextIndex = swap;
 		}
 	}
 
-	public static final void sort(long[] data, int[] idx) {
-		// N=5*10^8: Radix = 9919, Quick = 16971 (ms).
-		int
-			n = data.length,
-			numBins = (int) Math.max(4,Math.min(10, Math.round(Math.log(n) / (2 * Math.log(2)))));
-		long[]
-			a = new long[n],
-			b = new long[n];
-		int[]
-			idx_a = new int[n],
-			idx_b = new int[n];
-		for (int i = 0; i < n; i++) {
-			a[i] = data[i];
-			idx_a[i] = idx[i];
-		}
-		for (long mask = ~(-1L << numBins), rshift = 0L; mask != 0; mask <<= numBins, rshift += numBins) {
-			int[] cntarray = new int[1 << numBins];
-			for (int p = 0; p < n; ++p)
-				++cntarray[(int) ((a[p] & mask) >>> rshift)];
-			for (int i = 1; i < cntarray.length; ++i)
-				cntarray[i] += cntarray[i-1];
-			for (int p = n-1; p >= 0; --p) {
-				int key = (int) ((a[p] & mask) >>> rshift);
-				--cntarray[key];
-				b[cntarray[key]] = a[p];
-				idx_b[cntarray[key]] = idx_a[p];
-			}
-			long[] temp = b; b = a; a = temp;
-			int[] temp_idx = idx_b; idx_b = idx_a; idx_a = temp_idx;
-		}
-
-		int numNegs = 0;
-		// Negatives are always placed at the end of the array in the reverse order.
-		// So, scan to find the point
-		if (a[n - 1] < 0)
-			for (int i = n - 1; a[i] < 0 && i > 0; i--) {
-				data[numNegs] = a[i];
-				idx[numNegs++] = idx_a[i];
-			}
-		if (numNegs > 0)
-			for (int i = numNegs; i < n; i++) {
-				data[i] = a[i - numNegs];
-				idx[i] = idx_a[i - numNegs];
-			}
-		else
-			for (int i = 0; i < n; i++) {
-				data[i] = a[i];
-				idx[i] = idx_a[i];
-			}
+	public static final void sort(long[] data) {
+		if (data.length < 256) Arrays.sort(data);
+		else sort(data, (int[]) null);
 	}
 
-	@SuppressWarnings("unchecked")
-	public static final <T> void sort(long[] data, T[] idx) {
-		// N=5*10^8: Radix = 9919, Quick = 16971 (ms).
-		int
-			n = data.length,
-			numBins = (int) Math.max(4,Math.min(10, Math.round(Math.log(n) / (2 * Math.log(2)))));
-		long[]
-			a = new long[n],
-			b = new long[n];
-		Object[]
-			idx_a = new Object[n],
-			idx_b = new Object[n];
-		for (int i = 0; i < n; i++) {
-			a[i] = data[i];
-			idx_a[i] = idx[i];
-		}
-		for (long mask = ~(-1L << numBins), rshift = 0L; mask != 0; mask <<= numBins, rshift += numBins) {
-			int[] cntarray = new int[1 << numBins];
-			for (int p = 0; p < n; ++p)
-				++cntarray[(int) ((a[p] & mask) >>> rshift)];
-			for (int i = 1; i < cntarray.length; ++i)
-				cntarray[i] += cntarray[i-1];
-			for (int p = n-1; p >= 0; --p) {
-				int key = (int) ((a[p] & mask) >>> rshift);
-				--cntarray[key];
-				b[cntarray[key]] = a[p];
-				idx_b[cntarray[key]] = idx_a[p];
-			}
-			long[] temp = b; b = a; a = temp;
-			Object[] temp_idx = idx_b; idx_b = idx_a; idx_a = temp_idx;
-		}
+	public static final void sort(long[] data, int[] index) {
+		checkLength(data.length, index);
+		for (int i = 0; i < data.length; i++) data[i] ^= Long.MIN_VALUE;
+		radixSort(data, index);
+		for (int i = 0; i < data.length; i++) data[i] ^= Long.MIN_VALUE;
+	}
 
-		int numNegs = 0;
-		// Negatives are always placed at the end of the array in the reverse order.
-		// So, scan to find the point
-		if (a[n - 1] < 0)
-			for (int i = n - 1; a[i] < 0 && i > 0; i--) {
-				data[numNegs] = a[i];
-				idx[numNegs++] = (T) idx_a[i];
-			}
-		if (numNegs > 0)
-			for (int i = numNegs; i < n; i++) {
-				data[i] = a[i - numNegs];
-				idx[i] = (T) idx_a[i - numNegs];
-			}
-		else
-			for (int i = 0; i < n; i++) {
-				data[i] = a[i];
-				idx[i] = (T) idx_a[i];
-			}
+	private static int[] indices(int length) {
+		int[] result = new int[length];
+		for (int i = 0; i < length; i++) result[i] = i;
+		return result;
+	}
+
+	private static <T> void reorder(T[] objects, int[] order) {
+		T[] original = Arrays.copyOf(objects, order.length);
+		for (int i = 0; i < order.length; i++) objects[i] = original[order[i]];
+	}
+
+	public static final <T> void sort(double[] data, T[] objects) {
+		if (objects.length < data.length) throw new IllegalArgumentException("object array too short");
+		int[] order = indices(data.length);
+		sort(data, order);
+		reorder(objects, order);
+	}
+
+	public static final <T> void sort(int[] data, T[] objects) {
+		if (objects.length < data.length) throw new IllegalArgumentException("object array too short");
+		int[] order = indices(data.length);
+		sort(data, order);
+		reorder(objects, order);
+	}
+
+	public static final <T> void sort(long[] data, T[] objects) {
+		if (objects.length < data.length) throw new IllegalArgumentException("object array too short");
+		int[] order = indices(data.length);
+		sort(data, order);
+		reorder(objects, order);
 	}
 
 	/**
@@ -667,7 +380,7 @@ public class Utilities {
 			while ((j < n - 1) && (v[j] == v[j+1])) j++;
 			switch (ties) {
 				case AVERAGE:
-					double avg = (i + j) / 2.;
+					double avg = i + (j - i) / 2.;
 					for (int k = i; k <= j; k++)
 						rank[order[k]] = avg + 1;
 					break;
@@ -698,12 +411,9 @@ public class Utilities {
 	 * @param random
 	 */
 	public static final void permute(double[] e, RandomEngine random) {
-		int n = e.length;
-		for (int i = 0; i < n; i++) {
-			int
-				i1 = random.nextInt(n),
-				i2 = random.nextInt(n);
-			double t = e[i1]; e[i1] = e[i2]; e[i2] = t;
+		for (int i = e.length - 1; i > 0; i--) {
+			int other = random.nextInt(i + 1);
+			double t = e[i]; e[i] = e[other]; e[other] = t;
 		}
 	}
 
@@ -725,18 +435,15 @@ public class Utilities {
 	 * @return a sampled array of size s
 	 */
 	public static final double[] sample_int(int n, int s, RandomEngine random) {
-		// This code might be subpar in performance, but it works for me.
+		if (n < 0 || s < 0 || s > n) throw new IllegalArgumentException("invalid sample or population size");
 		double[] rand = new double[s];
 		Set<Integer> set = new HashSet<Integer>();
 		for (int i = 0; i < s; i++) {
+			int draw;
 			do {
-				int j = (int) (Math.floor(random.random() * n) + 1);
-				if (!set.contains(j)) {
-					set.add(j);
-					rand[i] = j;
-					break;
-				}
-			} while (true);
+				draw = (int) (random.random() * n) + 1;
+			} while (!set.add(draw));
+			rand[i] = draw;
 		}
 		return rand;
 	}
@@ -752,12 +459,11 @@ public class Utilities {
 		return r;
 	}
 
-	@SuppressWarnings("unchecked")
 	public static final <S> S[] unique(S[] e) {
 		LinkedHashSet<S> set = new LinkedHashSet<S>(e.length);
 		for (S _e : e)
 			set.add(_e);
-		return (S[]) set.toArray();
+		return set.toArray(Arrays.copyOf(e, set.size()));
 	}
 
 	public static final boolean[] is_duplicated(double[] e) {
@@ -799,28 +505,15 @@ public class Utilities {
 	 * @return Double dimension array of 2 x e.length. The first contains the values. The second contains the lengths.
 	 */
 	public static final double[][] rle(double[] e) {
-		List<Double> vals = new ArrayList<Double>();
-		List<Integer> lens = new ArrayList<Integer>();
-		double last_val = e[0];
-		int last_ct = 1, n = e.length;
-		for (int i = 1; i < n; i++)
-			if (e[i] != last_val) {
-				vals.add(last_val);
-				lens.add(last_ct);
-				last_val = e[i];
-				last_ct = 1;
-			} else
-				last_ct++;
-		vals.add(last_val);
-		lens.add(last_ct);
-		n = vals.size();
-		double[] uvals = new double[n];
-		double[] ulen = new double[n];
-		for (int i = 0; i < n; i++) {
-			uvals[i] = vals.get(i);
-			ulen[i] = lens.get(i);
+		int runs = e.length > 0 ? 1 : 0;
+		for (int i = 1; i < e.length; i++) if (e[i] != e[i - 1]) runs++;
+		double[][] result = new double[2][runs];
+		int run = -1;
+		for (int i = 0; i < e.length; i++) {
+			if (i == 0 || e[i] != e[i - 1]) result[0][++run] = e[i];
+			result[1][run]++;
 		}
-		return new double[][] {uvals, ulen};
+		return result;
 	}
 
 	/**
@@ -863,7 +556,7 @@ public class Utilities {
 		for (int i = 0; i < nx; i++) {
 			r[i] = -1;
 			for (int j = 0; j < ny; j++)
-				if (x[i].equals(y[j])) {
+				if (java.util.Objects.equals(x[i], y[j])) {
 					r[i] = j;
 					break;
 				}
@@ -885,7 +578,7 @@ public class Utilities {
 	}
 
 	public static final int[] seq_along(double[] z) {
-		return colon(1, z.length);
+		return z.length == 0 ? new int[0] : colon(1, z.length);
 	}
 
 	/**

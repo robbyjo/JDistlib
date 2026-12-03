@@ -11,6 +11,37 @@ import jdistlib.inference.autodiff.ReverseModeLogDensity;
 import jdistlib.inference.autodiff.ReverseTape;
 
 public class ReverseAutodiffTest {
+	@Test public void extremeScalesHaveRepresentableGradients() {
+		ReverseTape tape = new ReverseTape();
+		jdistlib.inference.BayesianModel script = jdistlib.inference.lang.ModelScript.compile(
+				"parameters { real x; real y; } model { target += x / y; }").model();
+		for (double scale : new double[] {1e-200, 1e200}) {
+			tape.reset();
+			int x = tape.variable(scale), y = tape.variable(scale);
+			tape.reverse(tape.divide(x, y));
+			assertEquals(1.0, tape.adjoint(x) * scale, 1e-15);
+			assertEquals(-1.0, tape.adjoint(y) * scale, 1e-15);
+			double[] gradient = new double[2];
+			assertEquals(1.0, script.logDensityAndGradient(new double[] {scale, scale}, gradient), 0);
+			assertEquals(-1.0, gradient[1] * scale, 1e-15);
+		}
+		int zero = tape.variable(0.0);
+		tape.reverse(tape.pow(zero, 0.0));
+		assertEquals(0.0, tape.adjoint(zero), 0.0);
+		int large = tape.variable(30.0);
+		tape.reverse(tape.tanh(large));
+		assertEquals(4 * Math.exp(-60), tape.adjoint(large), 1e-39);
+	}
+
+	@Test public void failedAtomicAppendLeavesTapeUsable() {
+		ReverseTape tape = new ReverseTape(2);
+		int x = tape.variable(3.0), mark = tape.mark();
+		org.junit.Assert.assertThrows(IllegalArgumentException.class,
+				() -> tape.atomic(0, new int[] {x, mark}, new double[] {1, 2}));
+		assertEquals(mark, tape.size());
+		tape.reverse(tape.atomic(3, new int[] {x}, new double[] {1}));
+		assertEquals(1.0, tape.adjoint(x), 0.0);
+	}
 	@Test public void atomicKernelUsesReusableEdgeArena() {
 		ReverseTape tape = new ReverseTape(4);
 		int x = tape.variable(2), y = tape.variable(3);

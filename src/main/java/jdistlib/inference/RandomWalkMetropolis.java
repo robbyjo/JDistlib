@@ -29,7 +29,7 @@ public final class RandomWalkMetropolis implements Sampler {
 		for (int iteration = 0; iteration < total; iteration++) {
 			if (options.cancelled())
 				return output.result(state, value, completed, random,
-						warmup(options, initialStep, Math.exp(logStep), acceptanceSum),
+						warmup(Math.min(completed, options.warmupIterations()), initialStep, Math.exp(logStep), acceptanceSum),
 						ChainResult.Status.CANCELLED);
 			System.arraycopy(state, 0, proposal, 0, state.length);
 			double step = Math.exp(logStep);
@@ -61,14 +61,14 @@ public final class RandomWalkMetropolis implements Sampler {
 			options.progress(completed, total, iteration < options.warmupIterations(), stats);
 		}
 		return output.result(state, value, completed, random,
-				warmup(options, initialStep, Math.exp(logStep), acceptanceSum),
+				warmup(Math.min(completed, options.warmupIterations()), initialStep, Math.exp(logStep), acceptanceSum),
 				ChainResult.Status.SUCCESS);
 	}
 
-	private static WarmupResult warmup(SamplingOptions options, double initial,
+	private static WarmupResult warmup(int warmupCompleted, double initial,
 			double current, double acceptanceSum) {
-		double mean = options.warmupIterations() == 0 ? Double.NaN
-				: acceptanceSum / options.warmupIterations();
-		return new WarmupResult(options.warmupIterations(), initial, current, null, mean);
+		double mean = warmupCompleted == 0 ? Double.NaN
+				: acceptanceSum / warmupCompleted;
+		return new WarmupResult(warmupCompleted, initial, current, null, mean);
 	}
 }

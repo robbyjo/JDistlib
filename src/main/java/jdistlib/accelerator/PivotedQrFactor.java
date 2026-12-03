@@ -10,7 +10,7 @@ public final class PivotedQrFactor {
 	/** Creates a factor from packed Householder QR storage and a zero-based pivot. */
 	public PivotedQrFactor(int rows, int columns, double[] qr, double[] tau, int[] pivot) {
 		int count = Math.min(rows, columns);
-		if (rows < 1 || columns < 1 || qr == null || qr.length != rows * columns
+		if (rows < 1 || columns < 1 || qr == null || qr.length != (long) rows * columns
 				|| tau == null || tau.length != count || pivot == null || pivot.length != columns)
 			throw new IllegalArgumentException("invalid pivoted QR dimensions");
 		this.rows = rows; this.columns = columns; this.qr = qr.clone();

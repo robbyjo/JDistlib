@@ -42,21 +42,40 @@ public class Order extends GenericDistribution {
     }
     public static final double cumulative(double x, GenericDistribution dist, int mlen, int j, boolean largest, boolean lower, boolean logP) {
         if (mlen <= 0 || j <= 0 || j > mlen) return Double.NaN;
+        if (mlen == 1) return dist.cumulative(x, lower, logP);
+        if (j == 1 || j == mlen)
+            return Extreme.cumulative(x, dist, mlen, j == 1 ? largest : !largest, lower, logP);
         int k = largest ? mlen + 1 - j : j;
         double lf = dist.cumulative(x, true, true), ls = dist.cumulative(x, false, true);
-        if (lf <= ls) return Beta.cumulative(exp(lf), k, mlen - k + 1.0, lower, logP);
-        return Beta.cumulative(exp(ls), mlen - k + 1.0, k, !lower, logP);
+        boolean left = lf <= ls;
+        double small = left ? lf : ls;
+        double a = left ? k : mlen - k + 1.0, b = mlen - a + 1.0;
+        if (small < -700.0) {
+            // Higher terms of the incomplete beta series vanish at this scale.
+            double logMass = a * small - log(a) - lbeta(a, b);
+            return TailMath.probability(logMass, lower == left, logP);
+        }
+        return Beta.cumulative(exp(small), a, b, lower == left, logP);
     }
     /** Quantile from the beta distribution of the transformed order statistic. */
     public static final double quantile(double p, GenericDistribution dist, int mlen, int j, boolean largest, boolean lower, boolean logP) {
         if (mlen <= 0 || j <= 0 || j > mlen) return Double.NaN;
+        if (mlen == 1) return dist.quantile(p, lower, logP);
+        if (j == 1 || j == mlen)
+            return Extreme.quantile(p, dist, mlen, j == 1 ? largest : !largest, lower, logP);
         int k = largest ? mlen + 1 - j : j;
+        if (logP && p < -700.0) {
+            double a = lower ? k : mlen - k + 1.0, b = mlen - a + 1.0;
+            double logX = (p + log(a) + lbeta(a, b)) / a;
+            if (logX < -700.0) return dist.quantile(logX, lower, true);
+        }
         double v = Beta.quantile(p, k, mlen - k + 1.0, lower, logP);
         if (v <= 0.5) return dist.quantile(v, true, false);
         v = Beta.quantile(p, mlen - k + 1.0, k, !lower, logP);
         return dist.quantile(v, false, false);
     }
 	public static final double random(GenericDistribution dist, int mlen, int j, boolean largest, RandomEngine random) {
+		if (mlen <= 0 || j <= 0 || j > mlen) return Double.NaN;
 		if (!largest) j = mlen + 1 - j;
 		double value = Beta.random(mlen+1-j, j, random);
 		return dist.quantile(value, true, false);

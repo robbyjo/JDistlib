@@ -20,9 +20,9 @@ public final class InferenceHealth {
 		if (sampler.treeDepthSaturations() > 0) result.add(issue("TREE_DEPTH", HealthSeverity.WARNING, sampler.treeDepthSaturations() + " saturated transitions", "Inspect geometry and ESS before increasing maximum tree depth."));
 		if (Double.isFinite(sampler.energyBayesianFractionMissingInformation()) && sampler.energyBayesianFractionMissingInformation() < 0.3)
 			result.add(issue("LOW_EBFMI", HealthSeverity.WARNING, "minimum E-BFMI=" + sampler.energyBayesianFractionMissingInformation(), "Check parameterization and marginal energy behavior; longer sampling alone may not help."));
-		for (ParameterDiagnostics parameter : report.parameters()) { if (Double.isFinite(parameter.rHat()) && parameter.rHat() >= 1.01)
+		for (ParameterDiagnostics parameter : report.parameters()) { if (report.chains() > 1 && !(parameter.rHat() < 1.01))
 			result.add(issue("RHAT", HealthSeverity.ERROR, parameter.name() + " R-hat=" + parameter.rHat(), "Run more warmup from dispersed starts and inspect multimodality or non-identifiability."));
-			if (parameter.bulkEffectiveSampleSize() < 100.0 || parameter.tailEffectiveSampleSize() < 100.0)
+			if (!(parameter.bulkEffectiveSampleSize() >= 100.0 && parameter.tailEffectiveSampleSize() >= 100.0))
 				result.add(issue("LOW_ESS", HealthSeverity.WARNING, parameter.name() + " bulk/tail ESS=" + parameter.bulkEffectiveSampleSize() + "/" + parameter.tailEffectiveSampleSize(), "Continue sampling to a quantity-specific MCSE goal after resolving convergence failures.")); }
 		if (pathfinder != null && pathfinder.paretoK() > 0.7) result.add(issue("PARETO_K", pathfinder.paretoK() > 1.0 ? HealthSeverity.ERROR : HealthSeverity.WARNING,
 				"Pathfinder Pareto-k=" + pathfinder.paretoK(), "Do not treat the weighted approximation as reliable; use its draws only as dispersed MCMC starts."));

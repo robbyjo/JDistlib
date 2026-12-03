@@ -40,12 +40,12 @@ public final class FloatSparseCholeskyFactor {
 		float[] result = right.clone(); solveInPlace(result, 1); return result;
 	}
 	public float[] solve(float[] right, int columns) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("invalid FP32 sparse Cholesky right side");
 		float[] result = right.clone(); solveInPlace(result, columns); return result;
 	}
 	public void solveInPlace(float[] right, int columns) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("invalid FP32 sparse Cholesky right side");
 		float[] work = new float[right.length];
 		for (int row = 0; row < dimension; row++)

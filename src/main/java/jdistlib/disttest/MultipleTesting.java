@@ -9,11 +9,12 @@
 package jdistlib.disttest;
 
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.Map;
 import java.util.TreeMap;
 
+import jdistlib.math.MathFunctions;
 import jdistlib.math.VectorMath;
+import jdistlib.util.Utilities;
 import jdistlib.math.spline.SmoothSpline;
 import jdistlib.math.spline.SmoothSplineResult;
 
@@ -820,20 +821,17 @@ public final class MultipleTesting {
 			throw new IllegalArgumentException("number of tests is smaller than observed p-values");
 		double[] result = missingResult(validated.originalLength);
 		if (validated.values.length == 0) return result;
-		if (method == Method.NONE) {
-			for (int i = 0; i < validated.values.length; i++)
-				result[validated.originalIndices[i]] = validated.values[i];
+		if (method == Method.NONE || method == Method.BONFERRONI || method == Method.SIDAK) {
+			for (int i = 0; i < validated.values.length; i++) {
+				double value = validated.values[i];
+				if (method == Method.BONFERRONI) value = Math.min(1.0, value * numberOfTests);
+				else if (method == Method.SIDAK) value = sidak(value, numberOfTests);
+				result[validated.originalIndices[i]] = value;
+			}
 			return result;
 		}
-		if (numberOfTests == 0)
-			throw new IllegalArgumentException("number of tests must be positive");
 		SortedPValues sorted = sort(validated);
 		switch (method) {
-			case BONFERRONI:
-				for (int rank = 0; rank < sorted.values.length; rank++)
-					setSorted(result, sorted, rank,
-							numberOfTests * sorted.values[rank]);
-				break;
 			case HOLM:
 				adjustHolm(result, sorted, numberOfTests, false);
 				break;
@@ -849,11 +847,6 @@ public final class MultipleTesting {
 			case BENJAMINI_YEKUTIELI:
 				adjustReverse(result, sorted, numberOfTests,
 						harmonic(numberOfTests));
-				break;
-			case SIDAK:
-				for (int rank = 0; rank < sorted.values.length; rank++)
-					setSorted(result, sorted, rank,
-							sidak(sorted.values[rank], numberOfTests));
 				break;
 			case HOMMEL:
 				adjustHommel(result, sorted, numberOfTests);
@@ -871,20 +864,17 @@ public final class MultipleTesting {
 			throw new IllegalArgumentException("number of tests is smaller than observed p-values");
 		double[] result = missingResult(validated.originalLength);
 		if (validated.values.length == 0) return result;
-		if (method == Method.NONE) {
-			for (int i = 0; i < validated.values.length; i++)
-				result[validated.originalIndices[i]] = validated.values[i];
+		if (method == Method.NONE || method == Method.BONFERRONI || method == Method.SIDAK) {
+			for (int i = 0; i < validated.values.length; i++) {
+				double value = validated.values[i];
+				if (method == Method.BONFERRONI) value = Math.min(0.0, value + Math.log(numberOfTests));
+				else if (method == Method.SIDAK) value = logSidak(value, numberOfTests);
+				result[validated.originalIndices[i]] = value;
+			}
 			return result;
 		}
-		if (numberOfTests == 0)
-			throw new IllegalArgumentException("number of tests must be positive");
 		SortedPValues sorted = sort(validated);
 		switch (method) {
-			case BONFERRONI:
-				for (int rank = 0; rank < sorted.values.length; rank++)
-					setSortedLog(result, sorted, rank,
-							sorted.values[rank] + Math.log(numberOfTests));
-				break;
 			case HOLM:
 				adjustHolmLog(result, sorted, numberOfTests, false);
 				break;
@@ -900,11 +890,6 @@ public final class MultipleTesting {
 			case BENJAMINI_YEKUTIELI:
 				adjustReverseLog(result, sorted, numberOfTests,
 						harmonic(numberOfTests));
-				break;
-			case SIDAK:
-				for (int rank = 0; rank < sorted.values.length; rank++)
-					setSortedLog(result, sorted, rank,
-							logSidak(sorted.values[rank], numberOfTests));
 				break;
 			case HOMMEL:
 				adjustHommelLog(result, sorted, numberOfTests);
@@ -927,8 +912,8 @@ public final class MultipleTesting {
 					0, 0, 0, stageOneLevel, stageOneLevel, Double.NaN);
 		}
 		double stageOneLevel = level / (1.0 + level);
-		boolean[] first = rejectAdjusted(adjust(validated,
-				Method.BENJAMINI_HOCHBERG, numberOfTests), stageOneLevel);
+		double[] adjusted = adjust(validated, Method.BENJAMINI_HOCHBERG, numberOfTests);
+		boolean[] first = rejectAdjusted(adjusted, stageOneLevel);
 		int stageOneRejections = countTrue(first);
 		if (stageOneRejections == 0 || stageOneRejections == numberOfTests) {
 			return new AdaptiveFdrResult(first, stageOneRejections,
@@ -938,8 +923,7 @@ public final class MultipleTesting {
 		}
 		int estimatedTrueNulls = numberOfTests - stageOneRejections;
 		double finalLevel = stageOneLevel * numberOfTests / estimatedTrueNulls;
-		boolean[] finalRejected = rejectAdjusted(adjust(validated,
-				Method.BENJAMINI_HOCHBERG, numberOfTests), finalLevel);
+		boolean[] finalRejected = rejectAdjusted(adjusted, finalLevel);
 		int finalRejections = finalLevel >= 1.0 ? numberOfTests
 				: countTrue(finalRejected);
 		return new AdaptiveFdrResult(finalRejected, finalRejections,
@@ -1014,19 +998,25 @@ public final class MultipleTesting {
 
 	private static double[] adjustWeightedHolm(ValidatedPValues validated,
 			double[] weights, boolean valuesAreLogs) {
-		double[] normalized = normalizedWeights(validated, weights);
-		ValidatedPValues weighted = weightedLogPValues(validated, weights,
-				valuesAreLogs);
-		SortedPValues sorted = sort(weighted);
+		double[] logWeights = normalizedLogWeights(validated, weights);
+		SortedPValues sorted = sort(divideByLogWeights(validated, logWeights, valuesAreLogs));
 		double[] result = missingResult(validated.originalLength);
-		if (sorted.values.length == 0) return result;
-		double remainingWeight = validated.values.length;
+		for (int i = 0; i < validated.values.length; i++) {
+			result[validated.originalIndices[i]] = valuesAreLogs
+					? validated.values[i] : Math.log(validated.values[i]);
+		}
+		// Accumulate from the small remaining family. Subtracting weights
+		// from the full total can discard all smaller weights after a large one.
+		double logRemaining = Double.NEGATIVE_INFINITY;
+		for (int rank = sorted.values.length - 1; rank >= 0; rank--) {
+			int index = sorted.originalIndices[rank];
+			logRemaining = MathFunctions.logspace_add(logRemaining, logWeights[index]);
+			result[index] += logRemaining - logWeights[index];
+		}
 		double last = Double.NEGATIVE_INFINITY;
-		for (int rank = 0; rank < sorted.values.length; rank++) {
-			double candidate = sorted.values[rank] + Math.log(remainingWeight);
-			last = Math.max(last, candidate);
-			setSortedLog(result, sorted, rank, last);
-			remainingWeight -= normalized[sorted.originalIndices[rank]];
+		for (int index : sorted.originalIndices) {
+			last = Math.max(last, result[index]);
+			result[index] = Math.min(0.0, last);
 		}
 		if (!valuesAreLogs) {
 			for (int i = 0; i < result.length; i++)
@@ -1035,7 +1025,7 @@ public final class MultipleTesting {
 		return result;
 	}
 
-	private static double[] normalizedWeights(ValidatedPValues validated,
+	private static double[] normalizedLogWeights(ValidatedPValues validated,
 			double[] weights) {
 		if (weights == null || weights.length != validated.originalLength)
 			throw new IllegalArgumentException(
@@ -1054,26 +1044,31 @@ public final class MultipleTesting {
 		for (int index : validated.originalIndices)
 			scaledSum += weights[index] / maximum;
 		double scaledMean = scaledSum / validated.values.length;
-		for (int index : validated.originalIndices)
-			normalized[index] = (weights[index] / maximum) / scaledMean;
+		double logMean = Math.log(scaledMean);
+		double logMaximum = Math.log(maximum);
+		for (int index : validated.originalIndices) {
+			double ratio = weights[index] / maximum;
+			normalized[index] = (ratio >= Double.MIN_NORMAL
+					? Math.log(ratio) : Math.log(weights[index]) - logMaximum) - logMean;
+		}
 		return normalized;
 	}
 
 	private static ValidatedPValues weightedLogPValues(
 			ValidatedPValues validated, double[] weights,
 			boolean valuesAreLogs) {
-		double[] normalized = normalizedWeights(validated, weights);
-		if (validated.values.length == 0)
-			return new ValidatedPValues(validated.originalLength,
-					new double[0], new int[0]);
+		return divideByLogWeights(validated, normalizedLogWeights(validated, weights), valuesAreLogs);
+	}
+
+	private static ValidatedPValues divideByLogWeights(ValidatedPValues validated,
+			double[] logWeights, boolean valuesAreLogs) {
 		double[] values = new double[validated.values.length];
 		for (int i = 0; i < values.length; i++) {
 			double logPValue = valuesAreLogs ? validated.values[i]
 					: validated.values[i] == 0.0
 							? Double.NEGATIVE_INFINITY
 							: Math.log(validated.values[i]);
-			double logNormalizedWeight = Math.log(
-					normalized[validated.originalIndices[i]]);
+			double logNormalizedWeight = logWeights[validated.originalIndices[i]];
 			values[i] = logPValue - logNormalizedWeight;
 		}
 		return new ValidatedPValues(validated.originalLength, values,
@@ -1262,6 +1257,9 @@ public final class MultipleTesting {
 	}
 
 	private static double logSidak(double logPValue, int tests) {
+		// For these inputs even the largest int-sized family has negligible
+		// higher-order terms, while exp(logPValue) may be subnormal or zero.
+		if (logPValue < -64.0) return logPValue + Math.log(tests);
 		return logOneMinusExp(tests * logOneMinusExp(logPValue));
 	}
 
@@ -1274,6 +1272,13 @@ public final class MultipleTesting {
 	}
 
 	private static double harmonic(int count) {
+		if (count >= 1024) {
+			// Euler-Maclaurin expansion through n^-4.
+			double inverse = 1.0 / count;
+			double square = inverse * inverse;
+			return Math.log(count) + 0.5772156649015329 + 0.5 * inverse
+					+ square * (-1.0 / 12.0 + square / 120.0);
+		}
 		double result = 0.0;
 		for (int i = 1; i <= count; i++) result += 1.0 / i;
 		return result;
@@ -1356,20 +1361,9 @@ public final class MultipleTesting {
 	}
 
 	private static SortedPValues sort(ValidatedPValues validated) {
-		Integer[] order = new Integer[validated.values.length];
-		for (int i = 0; i < order.length; i++) order[i] = i;
-		Arrays.sort(order, new Comparator<Integer>() {
-			@Override public int compare(Integer first, Integer second) {
-				return Double.compare(validated.values[first], validated.values[second]);
-			}
-		});
-		double[] values = new double[order.length];
-		int[] originalIndices = new int[order.length];
-		for (int rank = 0; rank < order.length; rank++) {
-			int source = order[rank];
-			values[rank] = validated.values[source];
-			originalIndices[rank] = validated.originalIndices[source];
-		}
+		double[] values = validated.values.clone();
+		int[] originalIndices = validated.originalIndices.clone();
+		Utilities.sort(values, originalIndices);
 		return new SortedPValues(values, originalIndices);
 	}
 

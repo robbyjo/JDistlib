@@ -37,15 +37,15 @@ public class Fretchet extends GenericDistribution {
     }
     public static final double cumulative(double x, double loc, double scale, double shape, boolean lower, boolean logP) {
         if (TailMath.invalid(loc, scale, shape) || !(shape > 0.0) || Double.isNaN(x)) return Double.NaN;
-        double logF = x <= loc ? Double.NEGATIVE_INFINITY : -exp(-shape * (log(x - loc) - log(scale)));
-        return TailMath.probability(logF, lower, logP);
+        double logRate = x <= loc ? Double.POSITIVE_INFINITY : -shape * (log(x - loc) - log(scale));
+        return TailMath.exponentialCdf(logRate, lower, logP);
     }
     public static final double quantile(double p, double loc, double scale, double shape, boolean lower) {
         return quantile(p, loc, scale, shape, lower, false);
     }
     public static final double quantile(double p, double loc, double scale, double shape, boolean lower, boolean logP) {
         if (TailMath.invalid(loc, scale, shape) || !(shape > 0.0)) return Double.NaN;
-        return loc + exp(log(scale) - log(-TailMath.logLower(p, lower, logP)) / shape);
+        return loc + exp(log(scale) - TailMath.logNegativeLog(p, lower, logP) / shape);
     }
     public static final double random(double loc, double scale, double shape, RandomEngine random) {
         if (TailMath.invalid(loc, scale, shape) || !(shape > 0.0)) return Double.NaN;

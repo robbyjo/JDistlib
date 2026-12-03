@@ -1,6 +1,9 @@
 /* Copyright (C) 2026 Roby Joehanes; GPL-2.0-or-later */
 package jdistlib.accelerator;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+
 /** Immutable pivoted {@code P*A*P' = L*D*L'} factorization with 1x1/2x2 D blocks. */
 public final class SymmetricIndefiniteFactor {
 	private final int dimension;
@@ -8,8 +11,8 @@ public final class SymmetricIndefiniteFactor {
 	private final int[] permutation, blockSizes;
 	public SymmetricIndefiniteFactor(int dimension, double[] lower, double[] diagonal,
 			int[] permutation, int[] blockSizes) {
-		if (dimension < 1 || lower == null || lower.length != dimension * dimension
-				|| diagonal == null || diagonal.length != dimension * dimension
+		if (dimension < 1 || lower == null || lower.length != (long) dimension * dimension
+				|| diagonal == null || diagonal.length != (long) dimension * dimension
 				|| permutation == null || permutation.length != dimension
 				|| blockSizes == null || blockSizes.length != dimension)
 			throw new IllegalArgumentException("invalid symmetric-indefinite factorization");
@@ -34,32 +37,77 @@ public final class SymmetricIndefiniteFactor {
 	public double[] diagonalBlocks() { return diagonal.clone(); }
 	public int[] permutation() { return permutation.clone(); }
 	public int[] blockSizes() { return blockSizes.clone(); }
+	// Normalize each row separately so that taking a 2x2 determinant does not
+	// square the input scale. The same block equations give the multipliers
+	// used in factorization and the diagonal solves for multiple right sides.
+	static final class Block2x2 {
+		final double firstScale, secondScale, determinant;
+		private final double a, b, c;
+		private final double aa, ab, ba, bb;
+
+		Block2x2(double a, double b, double c) {
+			this.a = a; this.b = b; this.c = c;
+			double first = Math.max(Math.abs(a), Math.abs(b));
+			double second = Math.max(Math.abs(b), Math.abs(c));
+			firstScale = first == 0.0 ? 1.0 : first;
+			secondScale = second == 0.0 ? 1.0 : second;
+			aa = a / firstScale;
+			ab = b / firstScale;
+			ba = b / secondScale;
+			bb = c / secondScale;
+			determinant = aa * bb - ab * ba;
+		}
+
+		void solve(double first, double second, double[] output, int firstIndex, int secondIndex) {
+			double x = first / firstScale, y = second / secondScale;
+			output[firstIndex] = (bb * x - ab * y) / determinant;
+			output[secondIndex] = (aa * y - ba * x) / determinant;
+			if ((!Double.isFinite(output[firstIndex]) || !Double.isFinite(output[secondIndex]))
+					&& determinant != 0 && Double.isFinite(determinant)
+					&& Double.isFinite(first) && Double.isFinite(second)) {
+				// A finite solution can outlive an overflowing normalized RHS or numerator.
+				BigDecimal da = new BigDecimal(a), db = new BigDecimal(b), dc = new BigDecimal(c);
+				BigDecimal u = new BigDecimal(first), v = new BigDecimal(second);
+				BigDecimal det = da.multiply(dc).subtract(db.multiply(db));
+				if (det.signum() != 0) {
+					output[firstIndex] = dc.multiply(u).subtract(db.multiply(v))
+							.divide(det, MathContext.DECIMAL128).doubleValue();
+					output[secondIndex] = da.multiply(v).subtract(db.multiply(u))
+							.divide(det, MathContext.DECIMAL128).doubleValue();
+				}
+			}
+		}
+	}
+
+	private Block2x2 block(int i) {
+		int index = i * dimension + i;
+		return new Block2x2(diagonal[index], diagonal[index + 1], diagonal[index + dimension + 1]);
+	}
+
 	public int determinantSign() {
 		int sign = 1;
-		for (int i = 0; i < dimension;) {
-			double determinant;
-			if (blockSizes[i] == 2) determinant = diagonal[i * dimension + i]
-					* diagonal[(i + 1) * dimension + i + 1] - diagonal[i * dimension + i + 1]
-					* diagonal[(i + 1) * dimension + i];
-			else determinant = diagonal[i * dimension + i];
-			if (determinant < 0.0) sign = -sign; i += blockSizes[i];
+		for (int i = 0; i < dimension; i += blockSizes[i]) {
+			double determinant = blockSizes[i] == 2 ? block(i).determinant : diagonal[i * dimension + i];
+			if (determinant == 0.0) return 0;
+			if (determinant < 0.0) sign = -sign;
 		}
 		return sign;
 	}
+
 	public double logAbsDeterminant() {
 		double value = 0.0;
-		for (int i = 0; i < dimension;) {
-			double determinant = blockSizes[i] == 2
-					? diagonal[i * dimension + i] * diagonal[(i + 1) * dimension + i + 1]
-						- diagonal[i * dimension + i + 1] * diagonal[(i + 1) * dimension + i]
-					: diagonal[i * dimension + i];
-			value += Math.log(Math.abs(determinant)); i += blockSizes[i];
+		for (int i = 0; i < dimension; i += blockSizes[i]) {
+			if (blockSizes[i] == 2) {
+				Block2x2 block = block(i);
+				value += Math.log(Math.abs(block.determinant)) + Math.log(block.firstScale)
+						+ Math.log(block.secondScale);
+			} else value += Math.log(Math.abs(diagonal[i * dimension + i]));
 		}
 		return value;
 	}
 	public double[] solve(double[] right) { return solve(right, 1); }
 	public double[] solve(double[] right, int columns) {
-		if (columns < 1 || right == null || right.length != dimension * columns)
+		if (columns < 1 || right == null || right.length != (long) dimension * columns)
 			throw new IllegalArgumentException("invalid symmetric-indefinite right side");
 		double[] work = new double[right.length];
 		for (int row = 0; row < dimension; row++)
@@ -71,12 +119,10 @@ public final class SymmetricIndefiniteFactor {
 		}
 		for (int i = 0; i < dimension;) {
 			if (blockSizes[i] == 2) {
-				double a = diagonal[i * dimension + i], b = diagonal[i * dimension + i + 1];
-				double c = diagonal[(i + 1) * dimension + i + 1], determinant = a * c - b * b;
+				Block2x2 block = block(i);
 				for (int column = 0; column < columns; column++) {
-					double first = work[i * columns + column], second = work[(i + 1) * columns + column];
-					work[i * columns + column] = (c * first - b * second) / determinant;
-					work[(i + 1) * columns + column] = (a * second - b * first) / determinant;
+					int first = i * columns + column, second = first + columns;
+					block.solve(work[first], work[second], work, first, second);
 				}
 				i += 2;
 			} else {

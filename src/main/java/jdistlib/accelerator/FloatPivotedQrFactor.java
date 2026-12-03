@@ -7,7 +7,7 @@ public final class FloatPivotedQrFactor {
 	/** Creates a factor from packed Householder QR storage and a zero-based pivot. */
 	public FloatPivotedQrFactor(int rows, int columns, float[] qr, float[] tau, int[] pivot) {
 		int count = Math.min(rows, columns);
-		if (rows < 1 || columns < 1 || qr == null || qr.length != rows * columns
+		if (rows < 1 || columns < 1 || qr == null || qr.length != (long) rows * columns
 				|| tau == null || tau.length != count || pivot == null || pivot.length != columns)
 			throw new IllegalArgumentException("invalid FP32 pivoted QR dimensions");
 		this.rows = rows; this.columns = columns; this.qr = qr.clone(); this.tau = tau.clone();

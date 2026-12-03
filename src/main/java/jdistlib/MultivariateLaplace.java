@@ -45,6 +45,11 @@ public final class MultivariateLaplace {
 		MultivariateDistributionUtil.Factor factor =
 				MultivariateDistributionUtil.factor(location, covariance);
 		if (factor == null || random == null) return null;
+		return draw(location, factor, random);
+	}
+
+	private static double[] draw(double[] location, MultivariateDistributionUtil.Factor factor,
+			RandomEngine random) {
 		double mixing = Exponential.random(1.0, random);
 		return MultivariateDistributionUtil.transform(location, factor,
 				MultivariateDistributionUtil.standardNormal(location.length, random),
@@ -55,7 +60,10 @@ public final class MultivariateLaplace {
 			double[][] covariance, RandomEngine random) {
 		if (n < 0) return null;
 		double[][] result = new double[n][];
-		for (int i = 0; i < n; i++) result[i] = random(location, covariance, random);
+		if (n == 0 || random == null) return result;
+		MultivariateDistributionUtil.Factor factor = MultivariateDistributionUtil.factor(location, covariance);
+		if (factor == null) return result;
+		for (int i = 0; i < n; i++) result[i] = draw(location, factor, random);
 		return result;
 	}
 

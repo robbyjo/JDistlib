@@ -12,11 +12,13 @@ import jdistlib.inference.AdjustedMicrocanonicalLangevin;
 import jdistlib.inference.BarkerGradientSampler;
 import jdistlib.inference.ChainResult;
 import jdistlib.inference.Chains;
+import jdistlib.inference.ComponentWiseMetropolis;
 import jdistlib.inference.DifferentiableLogDensity;
 import jdistlib.inference.EllipticalSliceSampler;
 import jdistlib.inference.EvaluationCounter;
 import jdistlib.inference.Fit;
 import jdistlib.inference.GaussianReference;
+import jdistlib.inference.GibbsSampler;
 import jdistlib.inference.LbfgsOptimizer;
 import jdistlib.inference.MetropolisAdjustedLangevin;
 import jdistlib.inference.MetricConfiguration;
@@ -29,6 +31,8 @@ import jdistlib.inference.PathfinderInitializer;
 import jdistlib.inference.PathfinderResult;
 import jdistlib.inference.Inference;
 import jdistlib.inference.SamplingOptions;
+import jdistlib.inference.Sampler;
+import jdistlib.inference.SliceSampler;
 import jdistlib.inference.TemperedLogDensity;
 import jdistlib.inference.WarmupSchedule;
 import jdistlib.inference.WarmupTrace;
@@ -94,6 +98,7 @@ public class InferenceModernizationTest {
 				new double[] {0.1, -0.1}, options, new MersenneTwister(44));
 		assertEquals(ChainResult.Status.SUCCESS, result.status());
 		assertEquals(200, result.size());
+		assertEquals(300, result.checkpoint().completedIterations());
 		assertTrue(Double.isFinite(result.logDensityAt(199)));
 		double[] summary = meanVariance(result, 0);
 		assertEquals(0.0, summary[0], 0.4);
@@ -117,6 +122,7 @@ public class InferenceModernizationTest {
 				new double[] {1.0, 0.5, 0.1}, SamplingOptions.builder()
 						.warmupIterations(10).sampleIterations(20).build(), new MersenneTwister(3));
 		assertEquals(20, tempered.coldChain().size());
+		assertEquals(30, tempered.coldChain().checkpoint().completedIterations());
 		assertTrue(tempered.attemptedSwaps()[0] > 0);
 	}
 
@@ -136,7 +142,7 @@ public class InferenceModernizationTest {
 				.sampleIterations(12).maximumTreeDepth(4)
 				.metric(MetricConfiguration.supplied(new double[][] {{1.0, 0.2}, {0.2, 1.0}}))
 				.progressListener(trace).storeDraws(false)
-				.drawSink((index, state, logDensity, statistics) -> streamed[0]++).build();
+				.drawSink((index, state, logDensity, statistics) -> assertEquals(streamed[0]++, index)).build();
 		EvaluationCounter counted = new EvaluationCounter(STANDARD_NORMAL);
 		ChainResult result = new NoUTurnSampler().sample(counted, new double[] {0.0, 0.0},
 				streaming, new MersenneTwister(30));
@@ -152,6 +158,57 @@ public class InferenceModernizationTest {
 		assertEquals(2, fit.chains().length);
 		assertEquals(91L, fit.manifest().seed());
 		assertEquals(64, fit.manifest().modelHash().length());
+	}
+
+	@Test public void coordinateSamplersHonorProgressAndStreamOnlyRetention() {
+		for (Sampler sampler : new Sampler[] {new ComponentWiseMetropolis(), new SliceSampler(),
+				new GibbsSampler((state, target, random) -> state[0] = random.nextGaussian())}) {
+			final int[] draws = {0}, progress = {0};
+			SamplingOptions options = SamplingOptions.builder().warmupIterations(2)
+					.sampleIterations(3).thinning(2).storeDraws(false)
+					.progressListener((i, total, warmup, stats) -> assertEquals(++progress[0], i))
+					.drawSink((i, state, logDensity, stats) -> assertEquals(draws[0]++, i)).build();
+			ChainResult result = sampler.sample(STANDARD_NORMAL, new double[] {0}, options, new MersenneTwister(17));
+			assertEquals(0, result.size());
+			assertEquals(3, draws[0]);
+			assertEquals(8, progress[0]);
+		}
+		org.junit.Assert.assertThrows(IllegalArgumentException.class, () ->
+				SamplingOptions.builder().sampleIterations(Integer.MAX_VALUE).thinning(2).build());
+	}
+
+	@Test public void cancellationReportsOnlyCompletedWarmupTransitions() {
+		GaussianReference gaussian = GaussianReference.diagonal(new double[2], new double[] {1, 1});
+		for (Sampler sampler : new Sampler[] {new ComponentWiseMetropolis(), new SliceSampler(),
+				new GibbsSampler((state, target, rng) -> state[0] = rng.nextGaussian()),
+				new jdistlib.inference.RandomWalkMetropolis(), new jdistlib.inference.HamiltonianMonteCarlo(),
+				new BarkerGradientSampler(), new MetropolisAdjustedLangevin(), new EllipticalSliceSampler(gaussian),
+				new AdjustedMicrocanonicalLangevin()}) {
+			final int[] completed = {0};
+			SamplingOptions options = SamplingOptions.builder().warmupIterations(10).sampleIterations(1)
+					.progressListener((i, total, warmup, stats) -> completed[0] = i)
+					.cancellation(() -> completed[0] >= 2).build();
+			ChainResult result = sampler.sample(STANDARD_NORMAL, new double[2], options, new MersenneTwister(17));
+			assertEquals(ChainResult.Status.CANCELLED, result.status());
+			assertEquals(2, result.warmup().iterations());
+			assertEquals(2, result.checkpoint().completedIterations());
+		}
+	}
+
+	@Test public void boundedSliceAndTemperingHandleEdgeCases() {
+		SamplingOptions options = SamplingOptions.builder().warmupIterations(0).sampleIterations(1)
+				.maximumSliceSteps(300000000).build();
+		ChainResult slice = new SliceSampler().sample(STANDARD_NORMAL, new double[1],
+				options, new MersenneTwister(17));
+		assertTrue(slice.valueAt(0, 0) != 0.0);
+		TemperedLogDensity invalid = new TemperedLogDensity() {
+			public double baseLogDensity(double[] state) { return Double.NaN; }
+			public double temperedLogDensity(double[] state) { return 0; }
+		};
+		ChainResult cold = ParallelTempering.sample(invalid, new double[1], new double[] {1, 0.5},
+				options, new MersenneTwister(17)).coldChain();
+		assertEquals(ChainResult.Status.INVALID_INITIAL_STATE, cold.status());
+		assertEquals(0, cold.checkpoint().completedIterations());
 	}
 
 	private static double[] meanVariance(ChainResult result, int coordinate) {

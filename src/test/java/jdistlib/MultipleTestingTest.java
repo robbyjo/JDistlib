@@ -122,6 +122,27 @@ public class MultipleTestingTest {
 		assertEquals(-900.0 + Math.log(2.0), adjusted[1], 0.0);
 		assertTrue(MultipleTesting.rejectLog(new double[] {-1000.0},
 				1e-300, Method.BONFERRONI)[0]);
+		assertArrayEquals(adjusted, MultipleTesting.adjustLog(
+				new double[] {-1000, -900}, Method.SIDAK), 0);
+		assertArrayEquals(new double[] {adjusted[0], -900}, MultipleTesting.adjustLog(
+				new double[] {-1000, -900}, Method.HOLM_SIDAK), 0);
+	}
+
+	@Test(timeout = 2000)
+	public void declaredFamilySizeCanReachIntegerMaximum() {
+		int count = Integer.MAX_VALUE;
+		double expected = -100 + Math.log(count) + Math.log(22.0647782620270068);
+		assertEquals(expected, MultipleTesting.adjustLog(new double[] {-100},
+				Method.BENJAMINI_YEKUTIELI, count)[0], 2e-14);
+	}
+
+	@Test
+	public void weightedTestsKeepSmallWeightsAfterTheLargestIsRemoved() {
+		double[] weights = {Double.MAX_VALUE, Double.MIN_VALUE};
+		assertArrayEquals(new double[] {0.01, 0.42}, MultipleTesting.adjustWeightedHolm(
+				new double[] {0.01, 0.42}, weights), 1e-15);
+		assertArrayEquals(new double[] {0.02, 0.0}, MultipleTesting.adjustWeightedBonferroni(
+				new double[] {0.02, 0.0}, weights), 1e-15);
 	}
 
 	@Test

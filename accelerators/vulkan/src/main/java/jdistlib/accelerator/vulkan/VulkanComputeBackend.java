@@ -93,19 +93,19 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			+ "double pow2normal(int e){return packDouble2x32(uvec2(0u,uint(e+1023)<<20));}\n"
 			+ "double pow2(int e){if(e>1023)return packDouble2x32(uvec2(0u,0x7ff00000u));"
 			+ "if(e>=-1022)return pow2normal(e);if(e>=-1074)return pow2normal(-1022)*pow2normal(e+1022);return 0.0;}\n"
-			+ "double dexp(double x){if(x>709.782712893384)return pow2(1024);if(x< -745.133219101941)return 0.0;"
-			+ "double q=x*1.4426950408889634074;int k=int(q+(q>=0.0?0.5:-0.5));"
-			+ "double r=(x-double(k)*0.69314718055994530942);double term=1.0,sum=1.0;"
-			+ "for(int i=1;i<=20;i++){term*=r/double(i);sum+=term;}return sum*pow2(k);}\n"
-			+ "double dlog(double x){if(x<=0.0)return x==0.0?-pow2(1024):packDouble2x32(uvec2(0u,0x7ff80000u));"
-			+ "uvec2 bits=unpackDouble2x32(x);int e=int((bits.y>>20)&0x7ffu)-1023;"
+			+ "double dexp(double x){if(isnan(x))return x;if(x>709.782712893384LF)return pow2(1024);if(x< -745.133219101941LF)return 0.0;"
+			+ "double q=x*1.4426950408889634074LF;int k=int(q+(q>=0.0?0.5:-0.5));"
+			+ "double r=(x-double(k)*0.6931471803691238LF)-double(k)*1.9082149292705877e-10LF;double term=1.0,sum=1.0;"
+			+ "for(int i=1;i<=20;i++){term*=r/double(i);sum+=term;}if(k>1023){k-=1;sum*=2.0;}if(k< -1022)return (sum*pow2normal(k+1022))*pow2normal(-1022);return sum*pow2normal(k);}\n"
+			+ "double dlog(double x){if(isnan(x))return x;if(x<=0.0)return x==0.0?-pow2(1024):packDouble2x32(uvec2(0u,0x7ff80000u));"
+			+ "if(isinf(x))return x;uvec2 bits=unpackDouble2x32(x);int e=int((bits.y>>20)&0x7ffu)-1023;"
 			+ "if(e==-1023){x*=pow2normal(52);bits=unpackDouble2x32(x);e=int((bits.y>>20)&0x7ffu)-1023-52;}"
 			+ "bits.y=(bits.y&0x000fffffu)|0x3ff00000u;double m=packDouble2x32(bits);"
 			+ "double z=(m-1.0)/(m+1.0),z2=z*z,term=z,sum=z;for(int i=3;i<=41;i+=2){term*=z2;sum+=term/double(i);}"
-			+ "return 2.0*sum+double(e)*0.69314718055994530942;}\n"
+			+ "return 2.0*sum+double(e)*0.69314718055994530942LF;}\n"
 			+ "double dlog1p(double x){if(abs(x)>=0.0001)return dlog(1.0+x);double term=x,sum=x;"
 			+ "for(int i=2;i<=24;i++){term*=-x;sum+=term/double(i);}return sum;}\n"
-			+ "double dtanh(double x){if(x>20.0)return 1.0;if(x< -20.0)return -1.0;"
+			+ "double dtanh(double x){if(abs(x)<1e-8)return x;if(x>20.0)return 1.0;if(x< -20.0)return -1.0;"
 			+ "double e=dexp(2.0*abs(x)),v=(e-1.0)/(e+1.0);return x<0.0?-v:v;}\n"
 			+ "double dlogistic(double x){return x>=0.0?1.0/(1.0+dexp(-x)):dexp(x)/(1.0+dexp(x));}\n";
 	private static final String UNARY_SHADER = HEADER
@@ -145,8 +145,8 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			+ "layout(std430,binding=1) writeonly buffer O{double outValue[];};\n"
 			+ "layout(push_constant) uniform P{int n;int offset;int stride;}p;\n"
 			+ "void main(){double scale=0.0,s=1.0;for(int i=0;i<p.n;i++){double v=abs(x[p.offset+i*p.stride]);"
-			+ "if(v!=0.0){if(scale<v){double r=scale/v;s=1.0+s*r*r;scale=v;}else{double r=v/scale;s+=r*r;}}}"
-			+ "outValue[0]=scale==0.0?0.0:scale*sqrt(s);}\n";
+			+ "if(v!=0.0){if(scale<v){double r=scale/v;s=1.0+s*r*r;scale=v;}else{double r=v==scale?1.0:v/scale;s+=r*r;}}}"
+			+ "outValue[0]=scale*sqrt(s);}\n";
 	private static final String BLAS_GEMV_SHADER = HEADER
 			+ "layout(local_size_x=256) in;\n"
 			+ "layout(std430,binding=0) readonly buffer A{double a[];};\n"
@@ -204,8 +204,8 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			+ "layout(std430,binding=1) writeonly buffer O{float outValue[];};\n"
 			+ "layout(push_constant) uniform P{int n;int offset;int stride;}p;\n"
 			+ "void main(){float scale=0.0,s=1.0;for(int i=0;i<p.n;i++){float v=abs(x[p.offset+i*p.stride]);"
-			+ "if(v!=0.0){if(scale<v){float r=scale/v;s=1.0+s*r*r;scale=v;}else{float r=v/scale;s+=r*r;}}}"
-			+ "outValue[0]=scale==0.0?0.0:scale*sqrt(s);}\n";
+			+ "if(v!=0.0){if(scale<v){float r=scale/v;s=1.0+s*r*r;scale=v;}else{float r=v==scale?1.0:v/scale;s+=r*r;}}}"
+			+ "outValue[0]=scale*sqrt(s);}\n";
 	private static final String FLOAT_GEMV_SHADER = FLOAT_HEADER
 			+ "layout(local_size_x=256) in;\n"
 			+ "layout(std430,binding=0) readonly buffer A{float a[];};\n"
@@ -270,21 +270,21 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			+ "layout(std430,binding=3) writeonly buffer V{double value[];};\n"
 			+ "layout(std430,binding=4) writeonly buffer G{double gradient[];};\n"
 			+ "layout(push_constant) uniform P{double prior;int rows;int dims;int chains;}p;\n"
-			+ "double logistic(double z){return dlogistic(z);}\n"
-			+ "double l1e(double z){return z>0.0?z+dlog1p(dexp(-z)):dlog1p(dexp(z));}\n"
+
+
 			+ "void main(){uint chain=gl_GlobalInvocationID.x;if(chain>=p.chains)return;double lp=0.0;"
 			+ "for(int d=0;d<p.dims;d++){double state=q[chain*p.dims+d];lp-=0.5*p.prior*state*state;gradient[chain*p.dims+d]=-p.prior*state;}"
 			+ "for(int row=0;row<p.rows;row++){double eta=0.0;for(int d=0;d<p.dims;d++)eta+=x[row*p.dims+d]*q[chain*p.dims+d];"
-			+ "lp+=y[row]*eta-l1e(eta);double residual=y[row]-logistic(eta);for(int d=0;d<p.dims;d++)gradient[chain*p.dims+d]+=residual*x[row*p.dims+d];}value[chain]=lp;}\n";
+			+ "double tail=dexp(-abs(eta)),centered=eta>0.0?y[row]-1.0:y[row],prob=tail/(1.0+tail);lp+=(centered==0.0?0.0:centered*eta)-dlog1p(tail);double residual=centered+(eta>0.0?prob:-prob);for(int d=0;d<p.dims;d++)gradient[chain*p.dims+d]+=residual*x[row*p.dims+d];}value[chain]=lp;}\n";
 
 	private static String syrkShader(String header, String type) { return header
 			+ "layout(local_size_x=16,local_size_y=16) in;\n"
 			+ "layout(std430,binding=0) readonly buffer A{" + type + " a[];};\n"
 			+ "layout(std430,binding=1) buffer C{" + type + " c[];};\n"
 			+ "layout(push_constant) uniform P{" + type + " alpha;" + type + " beta;int tr;int n;int k;}p;\n"
-			+ "void main(){uint row=gl_GlobalInvocationID.y,col=gl_GlobalInvocationID.x;if(row>=p.n||col>=p.n)return;"
+			+ "void main(){uint row=gl_GlobalInvocationID.y,col=gl_GlobalInvocationID.x;if(row>=p.n||col>row)return;"
 			+ type + " s=0;for(int q=0;q<p.k;q++)s+=(p.tr!=0?a[q*p.n+row]:a[row*p.k+q])*(p.tr!=0?a[q*p.n+col]:a[col*p.k+q]);"
-			+ "c[row*p.n+col]=(p.alpha==0?0:p.alpha*s)+(p.beta==0?0:p.beta*c[row*p.n+col]);}\n"; }
+			+ "c[col*p.n+row]=c[row*p.n+col]=(p.alpha==0?0:p.alpha*s)+(p.beta==0?0:p.beta*c[row*p.n+col]);}\n"; }
 	private static String trsvShader(String header, String type) { return header
 			+ "layout(local_size_x=1) in;\nlayout(std430,binding=0) readonly buffer A{" + type + " a[];};\n"
 			+ "layout(std430,binding=1) buffer X{" + type + " x[];};\n"
@@ -325,7 +325,8 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	private static String qrShader(String header,String type){return header
 			+"layout(local_size_x=1) in;\nlayout(std430,binding=0) buffer Q{"+type+" qr[];};\nlayout(std430,binding=1) buffer T{"+type+" tau[];};\nlayout(std430,binding=2) buffer Piv{int pivot[];};\nlayout(push_constant) uniform P{int rows;int cols;}p;\n"
 			+type+" absv("+type+" x){return x<0?-x:x;}\nvoid swapcols(int first,int second){for(int r=0;r<p.rows;r++){int a=r*p.cols+first,b=r*p.cols+second;"+type+" z=qr[a];qr[a]=qr[b];qr[b]=z;}}\n"
-			+"void main(){int count=min(p.rows,p.cols);for(int i=0;i<p.cols;i++)pivot[i]=i;for(int k=0;k<count;k++){int selected=k;"+type+" best=-1;for(int c=k;c<p.cols;c++){"+type+" norm=0;for(int r=k;r<p.rows;r++){"+type+" v=qr[r*p.cols+c];norm+=v*v;}if(norm>best){best=norm;selected=c;}}if(selected!=k){swapcols(k,selected);int z=pivot[k];pivot[k]=pivot[selected];pivot[selected]=z;}"+type+" scale=0,sum=1;for(int r=k;r<p.rows;r++){"+type+" v=absv(qr[r*p.cols+k]);if(v!=0){if(scale<v){"+type+" z=scale/v;sum=1+sum*z*z;scale=v;}else{"+type+" z=v/scale;sum+=z*z;}}}"+type+" norm=scale==0?0:scale*sqrt(sum);if(norm==0){tau[k]=0;continue;}"+type+" alpha=qr[k*p.cols+k],diagonal=alpha<0?norm:-norm;tau[k]=(diagonal-alpha)/diagonal;"+type+" denominator=alpha-diagonal;qr[k*p.cols+k]=diagonal;for(int r=k+1;r<p.rows;r++)qr[r*p.cols+k]/=denominator;for(int c=k+1;c<p.cols;c++){"+type+" product=qr[k*p.cols+c];for(int r=k+1;r<p.rows;r++)product+=qr[r*p.cols+k]*qr[r*p.cols+c];product*=tau[k];qr[k*p.cols+c]-=product;for(int r=k+1;r<p.rows;r++)qr[r*p.cols+c]-=qr[r*p.cols+k]*product;}}}\n";}
+			+type+" columnNorm(int k,int c){"+type+" scale=0,sum=1;for(int r=k;r<p.rows;r++){"+type+" v=absv(qr[r*p.cols+c]);if(v!=0){if(scale<v){"+type+" z=scale/v;sum=1+sum*z*z;scale=v;}else{"+type+" z=v/scale;sum+=z*z;}}}return scale*sqrt(sum);}\n"
+			+"void main(){int count=min(p.rows,p.cols);for(int i=0;i<p.cols;i++)pivot[i]=i;for(int k=0;k<count;k++){int selected=k;"+type+" best=-1;for(int c=k;c<p.cols;c++){"+type+" norm=columnNorm(k,c);if(norm>best){best=norm;selected=c;}}if(selected!=k){swapcols(k,selected);int z=pivot[k];pivot[k]=pivot[selected];pivot[selected]=z;}"+type+" norm=best;if(norm==0){tau[k]=0;continue;}"+type+" alpha=qr[k*p.cols+k],diagonal=alpha<0?norm:-norm;tau[k]=1-alpha/diagonal;qr[k*p.cols+k]=diagonal;for(int r=k+1;r<p.rows;r++){int at=r*p.cols+k;qr[at]=-(qr[at]/diagonal)/tau[k];}for(int c=k+1;c<p.cols;c++){"+type+" product=qr[k*p.cols+c];for(int r=k+1;r<p.rows;r++)product+=qr[r*p.cols+k]*qr[r*p.cols+c];product*=tau[k];qr[k*p.cols+c]-=product;for(int r=k+1;r<p.rows;r++)qr[r*p.cols+c]-=qr[r*p.cols+k]*product;}}}\n";}
 	private static String eigenShader(String header,String type){return header
 			+"layout(local_size_x=1) in;\nlayout(std430,binding=0) buffer A{"+type+" a[];};\nlayout(std430,binding=1) buffer E{"+type+" eigenvalues[];};\nlayout(std430,binding=2) buffer V{"+type+" vectors[];};\nlayout(std430,binding=3) buffer I{int info[];};\n"
 			+"layout(push_constant) uniform P{"+type+" eps;int n;}p;\n"+type+" absv("+type+" x){return x<0?-x:x;}\nvoid swapcols(int first,int second){for(int r=0;r<p.n;r++){int x=r*p.n+first,y=r*p.n+second;"+type+" z=vectors[x];vectors[x]=vectors[y];vectors[y]=z;}}\n"
@@ -386,7 +387,9 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	}
 
 	@Override public synchronized double[] axpy(double alpha, double[] x, double[] y) {
-		checkVectors(x, y); ensureAvailable(); BufferResource bx = create(x), by = create(y), out = createDoubles(x.length);
+		checkVectors(x, y); ensureAvailable();
+		if (alpha == 0 || x.length == 0) return y.clone();
+		BufferResource bx = create(x), by = create(y), out = createDoubles(x.length);
 		try {
 			ByteBuffer push = nativeBuffer(16).putDouble(0, alpha).putInt(8, x.length);
 			if (axpyKernel == null) axpyKernel = new Kernel(AXPY_SHADER, 3, 16);
@@ -421,7 +424,10 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	@Override public synchronized void daxpy(int count, double alpha, double[] x,
 			int xOffset, int xStride, double[] y, int yOffset, int yStride) {
 		checkRegion(count, x, xOffset, xStride); checkRegion(count, y, yOffset, yStride);
-		if (count == 0) return; double[] packedX = new double[count], packedY = new double[count];
+		if (count == 0) return;
+		ensureAvailable();
+		if (alpha == 0) return;
+		double[] packedX = new double[count], packedY = new double[count];
 		for (int i = 0; i < count; i++) { packedX[i] = x[xOffset + i * xStride]; packedY[i] = y[yOffset + i * yStride]; }
 		double[] updated = axpy(alpha, packedX, packedY);
 		for (int i = 0; i < count; i++) y[yOffset + i * yStride] = updated[i];
@@ -503,6 +509,7 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			MatrixTranspose transpose, MatrixDiagonal diagonal, int rows, int columns,
 			double alpha, double[] matrix, double[] right) {
 		checkTrsm(side, triangle, transpose, diagonal, rows, columns, matrix, right); ensureAvailable();
+		if (alpha == 0) { java.util.Arrays.fill(right, 0); return; }
 		BufferResource a = create(matrix), b = create(right);
 		try {
 			ByteBuffer push = nativeBuffer(32).putDouble(0, alpha)
@@ -521,7 +528,7 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	@Override public synchronized void dcsrmv(double alpha, CsrMatrix matrix, double[] x,
 			double beta, double[] y) {
 		checkCsrMv(matrix, x, y); ensureAvailable();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] = alpha * 0 + (beta == 0 ? 0 : beta * y[i]); return; }
 		BufferResource values = create(matrix.values());
 		BufferResource indices = create(asDoubles(matrix.columnIndices())), starts = create(asDoubles(matrix.rowStarts()));
 		BufferResource bx = create(x), by = create(y);
@@ -537,7 +544,7 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	@Override public synchronized void dcsrmm(double alpha, CsrMatrix matrix, double[] right,
 			int rightColumns, double beta, double[] result) {
 		checkCsrMm(matrix, right, rightColumns, result); ensureAvailable();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] = alpha * 0 + (beta == 0 ? 0 : beta * result[i]); return; }
 		BufferResource values = create(matrix.values());
 		BufferResource indices = create(asDoubles(matrix.columnIndices())), starts = create(asDoubles(matrix.rowStarts()));
 		BufferResource b = create(right), c = create(result);
@@ -554,7 +561,9 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	@Override public synchronized void saxpy(int count, float alpha, float[] x,
 			int xOffset, int xStride, float[] y, int yOffset, int yStride) {
 		checkRegion(count, x, xOffset, xStride); checkRegion(count, y, yOffset, yStride);
-		if (count == 0) return; ensureAvailable(); BufferResource bx = create(x), by = create(y);
+		if (count == 0) return; ensureAvailable();
+		if (alpha == 0) return;
+		BufferResource bx = create(x), by = create(y);
 		try {
 			ByteBuffer push = nativeBuffer(24).putInt(0, count).putFloat(4, alpha)
 					.putInt(8, xOffset).putInt(12, xStride).putInt(16, yOffset).putInt(20, yStride);
@@ -646,6 +655,7 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			MatrixTranspose transpose, MatrixDiagonal diagonal, int rows, int columns,
 			float alpha, float[] matrix, float[] right) {
 		checkTrsm(side, triangle, transpose, diagonal, rows, columns, matrix, right); ensureAvailable();
+		if (alpha == 0) { java.util.Arrays.fill(right, 0); return; }
 		BufferResource a = create(matrix), b = create(right);
 		try {
 			ByteBuffer push = nativeBuffer(28).putFloat(0, alpha)
@@ -664,7 +674,7 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	@Override public synchronized void scsrmv(float alpha, FloatCsrMatrix matrix, float[] x,
 			float beta, float[] y) {
 		checkCsrMv(matrix, x, y); ensureAvailable();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < y.length; i++) y[i] = alpha * 0 + (beta == 0 ? 0 : beta * y[i]); return; }
 		BufferResource values = create(matrix.values());
 		BufferResource indices = create(matrix.columnIndices()), starts = create(matrix.rowStarts());
 		BufferResource bx = create(x), by = create(y);
@@ -680,7 +690,7 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	@Override public synchronized void scsrmm(float alpha, FloatCsrMatrix matrix, float[] right,
 			int rightColumns, float beta, float[] result) {
 		checkCsrMm(matrix, right, rightColumns, result); ensureAvailable();
-		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] *= beta; return; }
+		if (matrix.nonzeroCount() == 0) { for (int i = 0; i < result.length; i++) result[i] = alpha * 0 + (beta == 0 ? 0 : beta * result[i]); return; }
 		BufferResource values = create(matrix.values());
 		BufferResource indices = create(matrix.columnIndices()), starts = create(matrix.rowStarts());
 		BufferResource b = create(right), c = create(result);
@@ -707,13 +717,13 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	private final class PreparedDoubleDense implements PreparedDenseMatrix{
 		private final int rows,columns;private BufferResource matrix;
 		PreparedDoubleDense(double[]source,int rows,int columns){this.rows=rows;this.columns=columns;matrix=create(source);}public int rows(){checkOpen();return rows;}public int columns(){checkOpen();return columns;}
-		public void multiply(MatrixTranspose transpose,double alpha,double[]right,int rightColumns,double beta,double[]result){if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared Vulkan dense dimensions do not conform");int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;if(right==null||right.length!=shared*rightColumns||result==null||result.length!=output*rightColumns)throw new IllegalArgumentException("prepared Vulkan dense dimensions do not conform");synchronized(VulkanComputeBackend.this){checkOpen();BufferResource b=create(right),c=create(result);try{ByteBuffer push=nativeBuffer(48).putDouble(0,alpha).putDouble(8,beta).putInt(16,transpose==MatrixTranspose.TRANSPOSE?1:0).putInt(20,0).putInt(24,output).putInt(28,rightColumns).putInt(32,shared);if(blasGemmKernel==null)blasGemmKernel=new Kernel(BLAS_GEMM_SHADER,3,48);execute(blasGemmKernel,resources(matrix,b,c),push,groups(rightColumns,16),groups(output,16),1);double[]updated=c.readDoubles(result.length);System.arraycopy(updated,0,result,0,result.length);}finally{c.close();b.close();}}}
+		public void multiply(MatrixTranspose transpose,double alpha,double[]right,int rightColumns,double beta,double[]result){if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared Vulkan dense dimensions do not conform");int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;if(right==null||right.length!=(long) shared*rightColumns||result==null||result.length!=(long) output*rightColumns)throw new IllegalArgumentException("prepared Vulkan dense dimensions do not conform");synchronized(VulkanComputeBackend.this){checkOpen();BufferResource b=create(right),c=create(result);try{ByteBuffer push=nativeBuffer(48).putDouble(0,alpha).putDouble(8,beta).putInt(16,transpose==MatrixTranspose.TRANSPOSE?1:0).putInt(20,0).putInt(24,output).putInt(28,rightColumns).putInt(32,shared);if(blasGemmKernel==null)blasGemmKernel=new Kernel(BLAS_GEMM_SHADER,3,48);execute(blasGemmKernel,resources(matrix,b,c),push,groups(rightColumns,16),groups(output,16),1);double[]updated=c.readDoubles(result.length);System.arraycopy(updated,0,result,0,result.length);}finally{c.close();b.close();}}}
 		public void close(){synchronized(VulkanComputeBackend.this){if(matrix!=null){matrix.close();matrix=null;}}}private void checkOpen(){if(matrix==null)throw new IllegalStateException("prepared Vulkan dense matrix is closed");}
 	}
 	private final class PreparedFloatDense implements PreparedFloatDenseMatrix{
 		private final int rows,columns;private BufferResource matrix;
 		PreparedFloatDense(float[]source,int rows,int columns){this.rows=rows;this.columns=columns;matrix=create(source);}public int rows(){checkOpen();return rows;}public int columns(){checkOpen();return columns;}
-		public void multiply(MatrixTranspose transpose,float alpha,float[]right,int rightColumns,float beta,float[]result){if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared Vulkan FP32 dense dimensions do not conform");int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;if(right==null||right.length!=shared*rightColumns||result==null||result.length!=output*rightColumns)throw new IllegalArgumentException("prepared Vulkan FP32 dense dimensions do not conform");synchronized(VulkanComputeBackend.this){checkOpen();BufferResource b=create(right),c=create(result);try{ByteBuffer push=nativeBuffer(28).putFloat(0,alpha).putFloat(4,beta).putInt(8,transpose==MatrixTranspose.TRANSPOSE?1:0).putInt(12,0).putInt(16,output).putInt(20,rightColumns).putInt(24,shared);if(floatGemmKernel==null)floatGemmKernel=new Kernel(FLOAT_GEMM_SHADER,3,28);execute(floatGemmKernel,resources(matrix,b,c),push,groups(rightColumns,16),groups(output,16),1);float[]updated=c.readFloats(result.length);System.arraycopy(updated,0,result,0,result.length);}finally{c.close();b.close();}}}
+		public void multiply(MatrixTranspose transpose,float alpha,float[]right,int rightColumns,float beta,float[]result){if(transpose==null||rightColumns<1)throw new IllegalArgumentException("prepared Vulkan FP32 dense dimensions do not conform");int output=transpose==MatrixTranspose.NONE?rows:columns,shared=transpose==MatrixTranspose.NONE?columns:rows;if(right==null||right.length!=(long) shared*rightColumns||result==null||result.length!=(long) output*rightColumns)throw new IllegalArgumentException("prepared Vulkan FP32 dense dimensions do not conform");synchronized(VulkanComputeBackend.this){checkOpen();BufferResource b=create(right),c=create(result);try{ByteBuffer push=nativeBuffer(28).putFloat(0,alpha).putFloat(4,beta).putInt(8,transpose==MatrixTranspose.TRANSPOSE?1:0).putInt(12,0).putInt(16,output).putInt(20,rightColumns).putInt(24,shared);if(floatGemmKernel==null)floatGemmKernel=new Kernel(FLOAT_GEMM_SHADER,3,28);execute(floatGemmKernel,resources(matrix,b,c),push,groups(rightColumns,16),groups(output,16),1);float[]updated=c.readFloats(result.length);System.arraycopy(updated,0,result,0,result.length);}finally{c.close();b.close();}}}
 		public void close(){synchronized(VulkanComputeBackend.this){if(matrix!=null){matrix.close();matrix=null;}}}private void checkOpen(){if(matrix==null)throw new IllegalStateException("prepared Vulkan FP32 dense matrix is closed");}
 	}
 	@Override public PreparedSparseCholesky prepareDcsrpotrf(CsrMatrix matrix,
@@ -742,7 +752,7 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			execute(sparseDpotrfKernel,resources(source,candidate,indices,starts,info,determinant),push,1,1,1);
 			int status=info.readInts(1)[0];if(status!=0)throw new IllegalArgumentException("sparse matrix is not positive definite at permuted minor "+status);
 			logDeterminant=determinant.readDoubles(1)[0];BufferResource previous=factor;factor=candidate;candidate=previous;}finally{source.close();}}
-		public void solveInPlace(double[]right,int columns){if(columns<1||right==null||right.length!=plan.dimension()*columns)
+		public void solveInPlace(double[]right,int columns){if(columns<1||right==null||right.length!=(long) plan.dimension()*columns)
 			throw new IllegalArgumentException("invalid Vulkan sparse right side");synchronized(VulkanComputeBackend.this){checkOpen();
 			BufferResource source=create(right),work=createDoubles(right.length),result=createDoubles(right.length);try{
 				ByteBuffer push=nativeBuffer(8).putInt(0,plan.dimension()).putInt(4,columns);
@@ -772,7 +782,7 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			execute(sparseSpotrfKernel,resources(source,candidate,indices,starts,info,determinant),push,1,1,1);
 			int status=info.readInts(1)[0];if(status!=0)throw new IllegalArgumentException("FP32 sparse matrix is not positive definite at permuted minor "+status);
 			logDeterminant=determinant.readFloats(1)[0];BufferResource previous=factor;factor=candidate;candidate=previous;}finally{source.close();}}
-		public void solveInPlace(float[]right,int columns){if(columns<1||right==null||right.length!=plan.dimension()*columns)
+		public void solveInPlace(float[]right,int columns){if(columns<1||right==null||right.length!=(long) plan.dimension()*columns)
 			throw new IllegalArgumentException("invalid Vulkan FP32 sparse right side");synchronized(VulkanComputeBackend.this){checkOpen();
 			BufferResource source=create(right),work=createFloats(right.length),result=createFloats(right.length);try{
 				ByteBuffer push=nativeBuffer(8).putInt(0,plan.dimension()).putInt(4,columns);
@@ -1194,14 +1204,14 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	}
 	private static void checkGemv(MatrixTranspose transpose, int rows, int columns,
 			double[] matrix, double[] x, double[] y) {
-		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != rows * columns
+		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != (long) rows * columns
 				|| x == null || x.length != (transpose == MatrixTranspose.NONE ? columns : rows)
 				|| y == null || y.length != (transpose == MatrixTranspose.NONE ? rows : columns))
 			throw new IllegalArgumentException("GEMV dimensions do not conform");
 	}
 	private static void checkGemv(MatrixTranspose transpose, int rows, int columns,
 			float[] matrix, float[] x, float[] y) {
-		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != rows * columns
+		if (transpose == null || rows < 1 || columns < 1 || matrix == null || matrix.length != (long) rows * columns
 				|| x == null || x.length != (transpose == MatrixTranspose.NONE ? columns : rows)
 				|| y == null || y.length != (transpose == MatrixTranspose.NONE ? rows : columns))
 			throw new IllegalArgumentException("GEMV dimensions do not conform");
@@ -1209,39 +1219,39 @@ public final class VulkanComputeBackend implements ComputeBackend {
 	private static void checkGemm(MatrixTranspose ta, MatrixTranspose tb, int m, int n, int k,
 			double[] a, double[] b, double[] c) {
 		if (ta == null || tb == null || m < 1 || n < 1 || k < 1 || a == null || b == null || c == null
-				|| a.length != m * k || b.length != k * n || c.length != m * n)
+				|| a.length != (long) m * k || b.length != (long) k * n || c.length != (long) m * n)
 			throw new IllegalArgumentException("GEMM dimensions do not conform");
 	}
 	private static void checkGemm(MatrixTranspose ta, MatrixTranspose tb, int m, int n, int k,
 			float[] a, float[] b, float[] c) {
 		if (ta == null || tb == null || m < 1 || n < 1 || k < 1 || a == null || b == null || c == null
-				|| a.length != m * k || b.length != k * n || c.length != m * n)
+				|| a.length != (long) m * k || b.length != (long) k * n || c.length != (long) m * n)
 			throw new IllegalArgumentException("GEMM dimensions do not conform");
 	}
 	private static void checkSyrk(MatrixTranspose transpose, int dimension, int shared,
 			double[] matrix, double[] result) {
 		if (transpose == null || dimension < 1 || shared < 1 || matrix == null
-				|| matrix.length != dimension * shared || result == null
-				|| result.length != dimension * dimension)
+				|| matrix.length != (long) dimension * shared || result == null
+				|| result.length != (long) dimension * dimension)
 			throw new IllegalArgumentException("SYRK dimensions do not conform");
 	}
 	private static void checkSyrk(MatrixTranspose transpose, int dimension, int shared,
 			float[] matrix, float[] result) {
 		if (transpose == null || dimension < 1 || shared < 1 || matrix == null
-				|| matrix.length != dimension * shared || result == null
-				|| result.length != dimension * dimension)
+				|| matrix.length != (long) dimension * shared || result == null
+				|| result.length != (long) dimension * dimension)
 			throw new IllegalArgumentException("SYRK dimensions do not conform");
 	}
 	private static void checkTriangular(MatrixTriangle triangle, MatrixTranspose transpose,
 			MatrixDiagonal diagonal, int dimension, double[] matrix, double[] vector) {
 		if (triangle == null || transpose == null || diagonal == null || dimension < 1
-				|| matrix == null || matrix.length != dimension * dimension || vector == null
+				|| matrix == null || matrix.length != (long) dimension * dimension || vector == null
 				|| vector.length != dimension) throw new IllegalArgumentException("TRSV dimensions do not conform");
 	}
 	private static void checkTriangular(MatrixTriangle triangle, MatrixTranspose transpose,
 			MatrixDiagonal diagonal, int dimension, float[] matrix, float[] vector) {
 		if (triangle == null || transpose == null || diagonal == null || dimension < 1
-				|| matrix == null || matrix.length != dimension * dimension || vector == null
+				|| matrix == null || matrix.length != (long) dimension * dimension || vector == null
 				|| vector.length != dimension) throw new IllegalArgumentException("TRSV dimensions do not conform");
 	}
 	private static void checkTrsm(MatrixSide side, MatrixTriangle triangle,
@@ -1249,8 +1259,8 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			double[] matrix, double[] right) {
 		int order = side == MatrixSide.LEFT ? rows : columns;
 		if (side == null || triangle == null || transpose == null || diagonal == null
-				|| rows < 1 || columns < 1 || matrix == null || matrix.length != order * order
-				|| right == null || right.length != rows * columns)
+				|| rows < 1 || columns < 1 || matrix == null || matrix.length != (long) order * order
+				|| right == null || right.length != (long) rows * columns)
 			throw new IllegalArgumentException("TRSM dimensions do not conform");
 	}
 	private static void checkTrsm(MatrixSide side, MatrixTriangle triangle,
@@ -1258,8 +1268,8 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			float[] matrix, float[] right) {
 		int order = side == MatrixSide.LEFT ? rows : columns;
 		if (side == null || triangle == null || transpose == null || diagonal == null
-				|| rows < 1 || columns < 1 || matrix == null || matrix.length != order * order
-				|| right == null || right.length != rows * columns)
+				|| rows < 1 || columns < 1 || matrix == null || matrix.length != (long) order * order
+				|| right == null || right.length != (long) rows * columns)
 			throw new IllegalArgumentException("TRSM dimensions do not conform");
 	}
 	private static void checkCsrMv(CsrMatrix matrix, double[] x, double[] y) {
@@ -1267,8 +1277,8 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			throw new IllegalArgumentException("CSR matrix-vector dimensions do not conform");
 	}
 	private static void checkCsrMm(CsrMatrix matrix, double[] right, int columns, double[] result) {
-		if (matrix == null || columns < 1 || right == null || right.length != matrix.columns() * columns
-				|| result == null || result.length != matrix.rows() * columns)
+		if (matrix == null || columns < 1 || right == null || right.length != (long) matrix.columns() * columns
+				|| result == null || result.length != (long) matrix.rows() * columns)
 			throw new IllegalArgumentException("CSR matrix-matrix dimensions do not conform");
 	}
 	private static void checkCsrMv(FloatCsrMatrix matrix, float[] x, float[] y) {
@@ -1276,12 +1286,12 @@ public final class VulkanComputeBackend implements ComputeBackend {
 			throw new IllegalArgumentException("CSR matrix-vector dimensions do not conform");
 	}
 	private static void checkCsrMm(FloatCsrMatrix matrix, float[] right, int columns, float[] result) {
-		if (matrix == null || columns < 1 || right == null || right.length != matrix.columns() * columns
-				|| result == null || result.length != matrix.rows() * columns)
+		if (matrix == null || columns < 1 || right == null || right.length != (long) matrix.columns() * columns
+				|| result == null || result.length != (long) matrix.rows() * columns)
 			throw new IllegalArgumentException("CSR matrix-matrix dimensions do not conform");
 	}
-	private static void checkDecompositionMatrix(double[]matrix,int rows,int columns){if(rows<1||columns<1||matrix==null||matrix.length!=rows*columns)throw new IllegalArgumentException("invalid decomposition matrix dimensions");for(double value:matrix)if(!Double.isFinite(value))throw new IllegalArgumentException("decomposition matrix must be finite");}
-	private static void checkDecompositionMatrix(float[]matrix,int rows,int columns){if(rows<1||columns<1||matrix==null||matrix.length!=rows*columns)throw new IllegalArgumentException("invalid FP32 decomposition matrix dimensions");for(float value:matrix)if(!Float.isFinite(value))throw new IllegalArgumentException("FP32 decomposition matrix must be finite");}
+	private static void checkDecompositionMatrix(double[]matrix,int rows,int columns){if(rows<1||columns<1||matrix==null||matrix.length!=(long) rows*columns)throw new IllegalArgumentException("invalid decomposition matrix dimensions");for(double value:matrix)if(!Double.isFinite(value))throw new IllegalArgumentException("decomposition matrix must be finite");}
+	private static void checkDecompositionMatrix(float[]matrix,int rows,int columns){if(rows<1||columns<1||matrix==null||matrix.length!=(long) rows*columns)throw new IllegalArgumentException("invalid FP32 decomposition matrix dimensions");for(float value:matrix)if(!Float.isFinite(value))throw new IllegalArgumentException("FP32 decomposition matrix must be finite");}
 	private static void checkSymmetric(double[]matrix,int n){double scale=1;for(double value:matrix)scale=Math.max(scale,Math.abs(value));double tolerance=64*Math.ulp(1.0)*scale;for(int r=0;r<n;r++)for(int c=r+1;c<n;c++)if(Math.abs(matrix[r*n+c]-matrix[c*n+r])>tolerance)throw new IllegalArgumentException("eigenvalue matrix must be symmetric");}
 	private static void checkSymmetric(float[]matrix,int n){float scale=1;for(float value:matrix)scale=Math.max(scale,Math.abs(value));float tolerance=64*Math.ulp(1.0f)*scale;for(int r=0;r<n;r++)for(int c=r+1;c<n;c++)if(Math.abs(matrix[r*n+c]-matrix[c*n+r])>tolerance)throw new IllegalArgumentException("FP32 eigenvalue matrix must be symmetric");}
 	private static double[] asDoubles(int[] values) {

@@ -282,9 +282,11 @@ public abstract class GenericDistribution {
 	public double random(RandomEngine r) {
 		RandomEngine temp = random;
 		random = r;
-		double v = random();
-		random = temp;
-		return v;
+		try {
+			return random();
+		} finally {
+			random = temp;
+		}
 	}
 
 	private static void validateBatch(double[] input, int inputOffset,

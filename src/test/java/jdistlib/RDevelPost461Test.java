@@ -19,6 +19,34 @@ import jdistlib.rng.RandomEngine;
 
 /** Regression cases from post-4.6.1 R-devel revisions. */
 public class RDevelPost461Test {
+	@Test(timeout = 5000)
+	public void noncentralTQuantilesTerminateAtAdjacentDoubles() {
+		double[] quantiles = {
+			NonCentralT.quantile(1e-20, 1000, 9, true, false),
+			NonCentralT.quantile(1e-20, 1e-20, 9, true, false),
+			NonCentralT.quantile(-1e-270, 1e-300, 18, false, true)
+		};
+		for (double quantile : quantiles) {
+			assertTrue(Double.isFinite(quantile));
+			assertTrue(quantile <= 0.0);
+		}
+	}
+
+	@Test(timeout = 5000)
+	public void noncentralChiSquareQuantilesTerminateAtAdjacentSubnormals() {
+		double[] quantiles = {
+			NonCentralChiSquare.quantile(1e-157, 1, 0, true, false),
+			NonCentralChiSquare.quantile(1e-80, .5, 0, true, false),
+			NonCentralChiSquare.quantile(1e-312, 2, 0, true, false),
+			NonCentralChiSquare.quantile(.5, .0019, 0, false, false)
+		};
+		for (double quantile : quantiles) {
+			assertTrue(Double.isFinite(quantile));
+			assertTrue(quantile > 0.0);
+			assertTrue(quantile < 1e-307);
+		}
+	}
+
 	@Test
 	public void kendallExactTailsUseSymmetryWithoutCancellation() {
 		int n = 13;

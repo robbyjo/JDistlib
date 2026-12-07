@@ -80,6 +80,14 @@ seeded `rhyper` stream asserted by `RDevelPost461Test`.
 
 ## Additional upstream compatibility
 
+- [x] Noncentral quantile revisions
+  [91031](https://svn.r-project.org/R/!svn/rvr/91031/trunk/src/nmath/qnt.c)
+  ([PR#19397](https://bugs.r-project.org/show_bug.cgi?id=19397)) and
+  [91035](https://svn.r-project.org/R/!svn/rvr/91035/trunk/src/nmath/qnchisq.c)
+  ([PR#19399](https://bugs.r-project.org/show_bug.cgi?id=19399)) stop bisection
+  when adjacent doubles bracket a near-zero noncentral-t quantile or a
+  subnormal noncentral-chi-square quantile. `RDevelPost461Test` covers the
+  upstream finite-result and termination cases.
 - [x] `stats` bandwidth pair counting revision
   [90955](https://svn.r-project.org/R/!svn/rvr/90955/trunk/src/library/stats/R/bandwidths.R)
   ([PR#19351](https://bugs.r-project.org/show_bug.cgi?id=19351)):

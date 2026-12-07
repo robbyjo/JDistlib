@@ -506,10 +506,13 @@ public class NonCentralChiSquare extends GenericDistribution {
 		    lx *= 0.5);
 	    }
 
-	    /* 2. interval (lx,ux)  halving : */
+	    /* 2. interval (lx,ux)  halving.  Among subnormals the relative-width
+	     * test may never pass, so also stop when no double remains between the
+	     * endpoints. */
 	    if(lower_tail) {
 		do {
 		    nx = 0.5 * (lx + ux);
+		    if (nx == lx || nx == ux) break;
 		    if (cumulative_raw(nx, df, ncp, accu, racc, 100000, true, false) > p)
 			ux = nx;
 		    else
@@ -519,6 +522,7 @@ public class NonCentralChiSquare extends GenericDistribution {
 	    } else {
 		do {
 		    nx = 0.5 * (lx + ux);
+		    if (nx == lx || nx == ux) break;
 		    if (cumulative_raw(nx, df, ncp, accu, racc, 100000, false, false) < p)
 			ux = nx;
 		    else

@@ -408,6 +408,9 @@ public class NonCentralT extends GenericDistribution {
 		/* 2. interval (lx,ux)  halving : */
 		do {
 			nx = 0.5 * (lx + ux); // could be zero
+			/* Near zero the relative-width test may never pass.  Stop once
+			 * rounding leaves no representable double inside the interval. */
+			if (nx == lx || nx == ux) break;
 			if (cumulative(nx, df, ncp, true, false) > p) ux = nx; else lx = nx;
 		}
 		while ((ux - lx) > accu * max(abs(lx), abs(ux)));

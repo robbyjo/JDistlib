@@ -1,5 +1,17 @@
 What's new:
 
+Version 0.10.8 (December 7, 2026):
+
+* Fixed two quantile searches that could run indefinitely when the midpoint
+  rounded to a bracket endpoint. The noncentral t fix covers results near
+  zero (R r91031 / PR#19397). The noncentral chi-square fix covers subnormal
+  results in either tail (R r91035 / PR#19399).
+* Reused the harmonic normalizer during each Zipf quantile search and the
+  upper-tail mixture when evaluating the far-right noncentral chi-square log
+  lower CDF. On the audited Windows/JDK 21 workloads these changes sped up
+  32 Zipf queries by 2.51× and 256 log CDF calls by 2.09×. All 5,620
+  comparison results matched the pre-optimization build bit for bit.
+
 Version 0.10.7 (December 3, 2026):
 
 * Fixed numerical tails, quantiles, weighted multiple-testing adjustments,

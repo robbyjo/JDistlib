@@ -1,4 +1,33 @@
-# JDistlib 0.10.7
+# JDistlib 0.10.8
+
+Two noncentral quantile searches could run indefinitely on valid inputs.
+JDistlib now stops bisection when its midpoint rounds to either endpoint.
+This fixes noncentral t quantiles near zero and noncentral chi-square quantiles
+in the subnormal range. Regression tests cover all seven upstream examples,
+including an upper-tail input on the log scale.
+[R r91031](https://svn.r-project.org/R/!svn/rvr/91031/trunk/src/nmath/qnt.c)
+and [R r91035](https://svn.r-project.org/R/!svn/rvr/91035/trunk/src/nmath/qnchisq.c).
+
+## Faster distribution queries
+
+* A Zipf quantile search computes its harmonic normalizer once for all CDF
+  probes. A batch of 32 quantiles at `N = 4096` and `s = 1.1`, spanning both
+  tails and both probability scales, fell from 77.5 ms to 30.8 ms (2.51×).
+* The noncentral chi-square log lower CDF reuses its upper-tail mixture in the
+  far right tail. A batch of 256 queries 9–12 standard deviations above the
+  mean fell from 7.38 ms to 3.54 ms (2.09×).
+
+These timings are medians over three fresh JVMs per build on a Windows
+Core i9-9900K with JDK 21. All 3,700 Zipf quantiles and 1,920 noncentral
+chi-square CDF values in the comparison matched the pre-optimization build
+bit for bit. [Workloads and timing results](https://github.com/robbyjo/JDistlib/blob/v0.10.8/benchmarks/audit/README.md#december-7-2026-performance-audit).
+
+## Downloads
+
+The GitHub release provides the Java 8-compatible `jdistlib-all-0.10.8.jar`,
+the stable `jdistlib-all.jar` alias and `SHA256SUMS`.
+
+## Previous release: JDistlib 0.10.7
 
 JDistlib 0.10.7 improves probability calculations, inference, and accelerated
 linear algebra, and reduces repeated work in distribution queries, sampling,

@@ -48,6 +48,41 @@ public class ScalarRemainingAuditTest {
         assertEquals(0,d.density(1.5,false),0);
         assertEquals(1,d.cumulative(-1,false,false),0);
     }
+    @Test public void zipfQuantileResolvesAdjacentProbabilitiesAtCdfSteps() {
+        Zipf distribution = new Zipf(257, 1.1);
+        for (boolean lower : new boolean[] {true, false}) {
+            for (boolean log : new boolean[] {true, false}) {
+                for (int k : new int[] {1, 7, 128, 256}) {
+                    double step = distribution.cumulative(k, lower, log);
+                    assertEquals(k, distribution.quantile(step, lower, log), 0);
+                    double before = lower ? Math.nextDown(step) : Math.nextUp(step);
+                    double after = lower ? Math.nextUp(step) : Math.nextDown(step);
+                    assertEquals(k, distribution.quantile(before, lower, log), 0);
+                    assertEquals(k + 1, distribution.quantile(after, lower, log), 0);
+                }
+            }
+        }
+
+        Zipf steep = new Zipf(257, 180);
+        double logSurvival = steep.cumulative(240, false, true);
+        assertTrue(Double.isFinite(logSurvival) && Math.exp(logSurvival) == 0);
+        assertEquals(240, steep.quantile(logSurvival, false, true), 0);
+    }
+
+    @Test public void zipfQuantilePreservesSupportAndProbabilityBoundaries() {
+        for (boolean lower : new boolean[] {true, false}) {
+            for (boolean log : new boolean[] {true, false}) {
+                assertEquals(lower ? 1 : 257, Zipf.quantile(
+                        log ? Double.NEGATIVE_INFINITY : 0, 257, 1.1, lower, log), 0);
+                assertEquals(lower ? 257 : 1, Zipf.quantile(log ? 0 : 1, 257, 1.1, lower, log), 0);
+                assertEquals(1, Zipf.quantile(log ? -2 : .5, 1, 1.1, lower, log), 0);
+                assertTrue(Double.isNaN(Zipf.quantile(Double.NaN, 257, 1.1, lower, log)));
+                assertTrue(Double.isNaN(Zipf.quantile(2, 257, 1.1, lower, log)));
+            }
+        }
+        assertTrue(Double.isNaN(Zipf.quantile(0, 0, 1.1, true, false)));
+        assertTrue(Double.isNaN(Zipf.quantile(1, 257, Double.POSITIVE_INFINITY, true, false)));
+    }
     @Test public void logarithmicHasPositiveIntegerSupportAndValidQuantiles() {
         Logarithmic d=new Logarithmic(.5);
         assertEquals(1,d.quantile(.5),0);

@@ -46,24 +46,38 @@ public class Zipf extends GenericDistribution {
 		if (N <= 0 || s <= 0) return NaN;
 		if (x <= 0) return DistributionUtil.boundary(false, lower_tail, log_p);
 		if (x >= N) return DistributionUtil.boundary(true, lower_tail, log_p);
+		double normalizer = log_p ? lgharmonic(N, s) : gharmonic(N, s);
+		return interiorCumulative(x, N, s, lower_tail, log_p, normalizer);
+	}
+
+	private static double interiorCumulative(int x, int N, double s, boolean lower_tail,
+			boolean log_p, double normalizer) {
 		if (lower_tail)
-			return log_p ? lgharmonic(x, s) - lgharmonic(N, s) : gharmonic(x, s) / gharmonic(N, s);
+			return log_p ? lgharmonic(x, s) - normalizer : gharmonic(x, s) / normalizer;
 		double sum = 0;
 		if (log_p) {
 			sum = Double.NEGATIVE_INFINITY;
 			for (int i = x+1; i <= N; i++)
 				sum = logspace_add(sum, -s * log(i));
-			return sum - lgharmonic(N, s);
+			return sum - normalizer;
 		}
 		for (int i = x+1; i <= N; i++)
 			sum += pow(i, -s);
-		return sum / gharmonic(N, s);
+		return sum / normalizer;
 	}
 
-    public static final double quantile(double p, int N, double s, boolean lower, boolean logP) {
-        if (N<=0 || !(s>0.0) || !Double.isFinite(s)) return NaN;
-        return DistributionUtil.discreteQuantile(p,lower,logP,1,N,(x,lt,lp)->cumulative((int)x,N,s,lt,lp));
-    }
+	public static final double quantile(double p, int N, double s, boolean lower, boolean logP) {
+		if (N <= 0 || !(s > 0) || !Double.isFinite(s) || DistributionUtil.invalidProbability(p, logP))
+			return NaN;
+		if (p == (logP ? Double.NEGATIVE_INFINITY : 0)) return lower ? 1 : N;
+		if (p == (logP ? 0 : 1)) return lower ? N : 1;
+		if (N == 1) return 1;
+
+		double normalizer = logP ? lgharmonic(N, s) : gharmonic(N, s);
+		return DistributionUtil.discreteQuantile(p, lower, logP, 1, N,
+				(x, lt, lp) -> x >= N ? DistributionUtil.boundary(true, lt, lp)
+						: interiorCumulative((int) x, N, s, lt, lp, normalizer));
+	}
 	public static final double random(int N, double s, RandomEngine random) {
 		if (N <= 0 || s <= 0) return Double.NaN;
 		double u1 = random.nextDouble();

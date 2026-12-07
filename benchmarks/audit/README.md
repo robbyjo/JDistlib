@@ -48,3 +48,34 @@ reference values, individual discrepancies and high-precision evidence are
 written under the ignored `build/r-audit` directory. See
 [`docs/NUMERICAL_AUDIT_2026-09-08.md`](../../docs/NUMERICAL_AUDIT_2026-09-08.md)
 for findings, environment and limitations.
+
+## December 7, 2026 performance audit
+
+The baseline was JDistlib `2c22ef7`, the merge of PR #9. The Zipf quantile
+search now reuses its harmonic normalizer at each CDF probe. In the far right
+tail, the noncentral chi-square CDF already obtains the log lower probability
+from the upper-tail mixture. It now returns that value after the first
+successful evaluation.
+
+| Workload | Baseline ms, three JVM medians | Revised ms, three JVM medians | Speedup of medians |
+| --- | --- | --- | ---: |
+| 32 Zipf quantiles, N = 4096, s = 1.1, both tails and both probability scales | 78.178, 77.484, 75.208 | 32.040, 30.597, 30.836 | 2.51× |
+| 256 noncentral chi-square log lower CDFs, 9–12 standard deviations above the mean, df = 1–7 and ncp = 1–23 | 7.385, 5.426, 7.395 | 3.541, 2.743, 3.563 | 2.09× |
+
+Measurements used Windows, an Intel Core i9-9900K and Temurin 21.0.4.
+Each run used a fresh JVM with a 256 MiB heap and two active processors.
+Baseline ran first in rounds one and three. The harness warms up for five
+batches and reports the median of nine timed batches. All three runs per
+version returned the same workload checksums. A separate comparison found
+identical raw double bits for 3,700 Zipf quantiles and 1,920 noncentral
+chi-square CDFs across interior, boundary, tail and log inputs.
+
+To repeat the timings, compile [AuditWorkloads.java](AuditWorkloads.java)
+once against the core classes. Run the two named workloads separately for
+each build, substituting its core classes directory for `CLASSES`.
+
+```powershell
+javac --release 8 -cp CLASSES -d build/audit-runner benchmarks/audit/AuditWorkloads.java
+java -Xms256m -Xmx256m -XX:ActiveProcessorCount=2 -cp 'build/audit-runner;CLASSES' AuditWorkloads zipf
+java -Xms256m -Xmx256m -XX:ActiveProcessorCount=2 -cp 'build/audit-runner;CLASSES' AuditWorkloads nchisq-logcdf
+```

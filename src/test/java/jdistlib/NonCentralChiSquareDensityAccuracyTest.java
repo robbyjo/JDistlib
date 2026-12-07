@@ -75,6 +75,22 @@ public class NonCentralChiSquareDensityAccuracyTest {
     }
 
     @Test
+    public void logCdfMatchesTheDirectUpperTailAcrossTheMixtureSwitch() {
+        double df = 4.5;
+        for (double ncp : new double[] {0.001, 12, Math.nextDown(80.0), 80.0}) {
+            double cutoff = df + ncp + 8 * Math.sqrt(2 * (df + 2 * ncp));
+            for (double x : new double[] {Math.nextDown(cutoff), cutoff,
+                    Math.nextUp(cutoff), 2 * cutoff, 1800}) {
+                double upper = NonCentralChiSquare.cumulative_raw(
+                    x, df, ncp, 1e-12, 8 * Math.ulp(1.0), 1000000, false, false);
+                double logLower = NonCentralChiSquare.cumulative(x, df, ncp, true, true);
+                assertEquals(Double.doubleToRawLongBits(Math.log1p(-upper)),
+                    Double.doubleToRawLongBits(logLower));
+            }
+        }
+    }
+
+    @Test
     public void oddSubnormalNoncentralitiesKeepTheirUnroundedLogPoissonMean() {
         for (double ncp : new double[] {Double.MIN_VALUE, 3 * Double.MIN_VALUE,
                 5 * Double.MIN_VALUE, 99 * Double.MIN_VALUE}) {

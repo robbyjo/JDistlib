@@ -112,6 +112,11 @@ public class NonCentralChiSquare extends GenericDistribution {
 		double value = logMid + log(sum);
 		return give_log ? value : exp(value);
 	}
+	private static boolean usesUpperLogMixture(double x, double df, double ncp) {
+		return ncp > 0 && ncp < 80 && x < 1e8
+				&& x > df + ncp + 8 * sqrt(2 * (df + 2 * ncp));
+	}
+
 	/* The upper-tail mixture can peak far above the Poisson mode. A bound
 	 * on omitted Poisson mass alone does not control relative tail error. */
 	private static double smallNoncentralityUpperLog(double x, double df, double ncp) {
@@ -180,8 +185,7 @@ public class NonCentralChiSquare extends GenericDistribution {
 		// if(!R_FINITE(x))	return R_DT_1;
 		if(MathFunctions.isInfinite(x)) return (lower_tail ? (log_p ? 0. : 1.) : (log_p ? Double.NEGATIVE_INFINITY : 0.));
 		if (theta == 0) return ChiSquare.cumulative(x, f, lower_tail, log_p);
-		if (theta > 0 && theta < 80 && x < 1e8
-				&& x > f + theta + 8 * sqrt(2 * (f + 2 * theta))) {
+		if (usesUpperLogMixture(x, f, theta)) {
 			double upper = smallNoncentralityUpperLog(x, f, theta);
 			return lower_tail ? (log_p ? log1p(-exp(upper)) : -expm1(upper))
 				: (log_p ? upper : exp(upper));
@@ -386,6 +390,9 @@ public class NonCentralChiSquare extends GenericDistribution {
 			}
 		}
 		if (!log_p || ans <= -M_LN2)
+			return ans;
+		// The upper-log mixture already produced this log CDF with log1p(-upper).
+		if (!exception && lower_tail && usesUpperLogMixture(x, df, ncp))
 			return ans;
 		// The requested log probability is in the larger tail: compute its
 		// complement directly instead of taking log of a value near one.

@@ -4,7 +4,9 @@ import java.util.Locale;
 import java.util.function.DoubleSupplier;
 
 import jdistlib.Categorical;
+import jdistlib.NonCentralChiSquare;
 import jdistlib.PoissonBinomial;
+import jdistlib.Zipf;
 import jdistlib.accelerator.CpuComputeBackend;
 import jdistlib.accelerator.MatrixTriangle;
 import jdistlib.accelerator.SparseCholeskyFactor;
@@ -27,6 +29,8 @@ public final class AuditWorkloads {
             case "dbh": workload = dbh(); break;
             case "ode": workload = ode(); break;
             case "cholesky": workload = cholesky(); break;
+            case "zipf": workload = zipf(); break;
+            case "nchisq-logcdf": workload = noncentralChiSquareLogCdf(); break;
             default: throw new IllegalArgumentException(name);
         }
         double[] times = new double[9];
@@ -64,6 +68,33 @@ public final class AuditWorkloads {
                 int x = (i * 139) % values.length;
                 sum += law.density(x, false) + law.cumulative(x, true, false)
                         + law.quantile((i + 0.5) / 256, true, false);
+            }
+            return sum;
+        };
+    }
+
+    private static DoubleSupplier zipf() {
+        return () -> {
+            double sum = 0;
+            for (int i = 1; i <= 8; i++) {
+                double p = i / 9.0;
+                for (int mode = 0; mode < 4; mode++) {
+                    boolean log = (mode & 1) != 0;
+                    sum += Zipf.quantile(log ? Math.log(p) : p, 4096, 1.1, mode < 2, log);
+                }
+            }
+            return sum;
+        };
+    }
+
+    private static DoubleSupplier noncentralChiSquareLogCdf() {
+        return () -> {
+            double sum = 0;
+            for (int i = 0; i < 256; i++) {
+                double df = 1 + i % 7;
+                double ncp = 1 + i % 23;
+                double x = df + ncp + (9 + i % 4) * Math.sqrt(2 * (df + 2 * ncp));
+                sum += NonCentralChiSquare.cumulative(x, df, ncp, true, true);
             }
             return sum;
         };

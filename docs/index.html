@@ -35,18 +35,17 @@
       <div class="release-banner" aria-label="Latest stable release">
         <div>
           <span class="release-label">Latest stable release</span>
-          <strong>JDistlib <span data-latest-release-version>0.10.8</span></strong>
+          <strong>JDistlib <span data-latest-release-version>0.10.9</span></strong>
           <span class="release-meta">Java 8+ compatible bytecode</span>
         </div>
-        <a class="button primary release-download" href="https://github.com/robbyjo/JDistlib/releases/latest/download/jdistlib-all.jar">Download JDistlib <span data-latest-release-version>0.10.8</span> — all in one ↓</a>
+        <a class="button primary release-download" href="https://github.com/robbyjo/JDistlib/releases/latest/download/jdistlib-all.jar">Download JDistlib <span data-latest-release-version>0.10.9</span> — all in one ↓</a>
       </div>
       <p class="eyebrow">Probability distributions for Java</p>
       <h1>R-grade numerical methods,<br>designed for concurrent Java.</h1>
       <p class="lede">JDistlib is a Java translation of R's <code>src/nmath</code>,
         adapted to avoid process-global mutable caches and extended with distributions
-        beyond the R library. Version 0.10.8 fixes stalled searches for extreme
-        noncentral quantiles and speeds up Zipf quantiles and far-tail
-        noncentral chi-square probabilities.</p>
+        beyond the R library. Version 0.10.9 prevents integer overflow in
+        smoothing-spline interval searches with very large knot arrays.</p>
       <div class="actions">
         <a class="button secondary" href="https://github.com/robbyjo/JDistlib/releases/latest">Release notes &amp; checksum</a>
         <a class="button secondary" href="getting-started.html">Start the beginner tutorial</a>
@@ -54,7 +53,7 @@
         <a class="button secondary" href="examples.html">Browse examples</a>
       </div>
       <ul class="facts" aria-label="Project facts">
-        <li><strong data-latest-release-version>0.10.8</strong><span>stable release</span></li>
+        <li><strong data-latest-release-version>0.10.9</strong><span>stable release</span></li>
         <li><strong>R 4.6.2</strong><span>sync target</span></li>
         <li><strong>Java 8+</strong><span>compatible bytecode</span></li>
         <li><strong>GPL-2.0+</strong><span>open source</span></li>
@@ -168,14 +167,14 @@ double x = Normal.quantile(
 
     <section class="section status" aria-labelledby="status-heading">
       <div>
-        <p class="eyebrow">Release status · 0.10.8</p>
-        <h2 id="status-heading">Extreme quantiles and faster tail calculations</h2>
+        <p class="eyebrow">Release status · 0.10.9</p>
+        <h2 id="status-heading">Spline searches at large knot indices</h2>
       </div>
-      <p>The noncentral t and chi-square quantile searches now stop when no
-        representable value lies between their bounds. On the Windows JDK 21
-        benchmark, a batch of 32 Zipf quantiles ran 2.51× faster and 256
-        far-tail noncentral chi-square log CDFs ran 2.09× faster.</p>
-      <a class="text-link" href="https://github.com/robbyjo/JDistlib/blob/v0.10.8/benchmarks/audit/README.md#december-7-2026-performance-audit">Review the benchmark results →</a>
+      <p>Smoothing-spline interval searches now check forward steps before
+        addition and compute midpoints from the bracket width, avoiding integer
+        overflow above 2<sup>30</sup>. Regression coverage uses a virtual sequence
+        of 1.5 billion knots. Java 8 bytecode compatibility is unchanged.</p>
+      <a class="text-link" href="https://github.com/robbyjo/JDistlib/releases/latest">Read the release notes →</a>
     </section>
   </main>
 

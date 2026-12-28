@@ -1,4 +1,26 @@
-# JDistlib 0.10.8
+# JDistlib 0.10.9
+
+Smoothing-spline interval searches could overflow integer indices when callers
+supplied very large knot arrays. The search now checks each forward step
+against the remaining interval before adding it and computes bisection
+midpoints from the bracket width. This incorporates
+[R r91116](https://svn.r-project.org/R/!svn/rvr/91116/trunk/src/appl/interv.c)
+([PR#19424](https://bugs.r-project.org/show_bug.cgi?id=19424)).
+
+The regression uses a virtual sequence of 1.5 billion knots to cover both
+overflow paths and the right boundary without allocating a large array.
+The public API and Java 8 bytecode compatibility are unchanged.
+
+The clean local release build on JDK 21 passed all 603 tests, with zero
+failures, errors, or skips, and validated 92 model scripts. All six release
+JARs report version 0.10.9 and contain Java 8-compatible JDistlib classes.
+
+## Downloads
+
+The GitHub release provides `jdistlib-all-0.10.9.jar`, the stable
+`jdistlib-all.jar` alias and `SHA256SUMS`.
+
+## Previous release: JDistlib 0.10.8
 
 Two noncentral quantile searches could run indefinitely on valid inputs.
 JDistlib now stops bisection when its midpoint rounds to either endpoint.

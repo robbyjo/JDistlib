@@ -1,5 +1,14 @@
 What's new:
 
+Version 0.10.9 (December 28, 2026):
+
+* Fixed integer overflow in smoothing-spline interval searches when knot
+  indices exceed 2^30 (R r91116 / PR#19424). Forward steps are checked against
+  the remaining interval before addition, and bisection uses the bracket
+  width to compute its midpoint. A virtual sequence of 1.5 billion knots
+  covers both overflow paths and the right boundary without allocating a
+  large array.
+
 Version 0.10.8 (December 7, 2026):
 
 * Fixed two quantile searches that could run indefinitely when the midpoint

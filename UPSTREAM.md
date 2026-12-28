@@ -80,6 +80,13 @@ seeded `rhyper` stream asserted by `RDevelPost461Test`.
 
 ## Additional upstream compatibility
 
+- [x] Interval search revision
+  [91116](https://svn.r-project.org/R/!svn/rvr/91116/trunk/src/appl/interv.c)
+  ([PR#19424](https://bugs.r-project.org/show_bug.cgi?id=19424)) avoids integer
+  overflow in the shared interval-search algorithm. `SmoothSpline` checks
+  the forward step before adding it and computes the bisection midpoint from
+  the bracket width. `SmoothSplineIntervalTest` covers large knot indices
+  using an indexed sequence.
 - [x] Noncentral quantile revisions
   [91031](https://svn.r-project.org/R/!svn/rvr/91031/trunk/src/nmath/qnt.c)
   ([PR#19397](https://bugs.r-project.org/show_bug.cgi?id=19397)) and

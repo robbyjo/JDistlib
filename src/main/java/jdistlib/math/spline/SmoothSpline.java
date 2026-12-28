@@ -17,6 +17,8 @@
  */
 package jdistlib.math.spline;
 
+import java.util.function.IntToDoubleFunction;
+
 import static java.lang.Math.*;
 import static java.util.Arrays.fill;
 import static jdistlib.math.Constants.M_LN2;
@@ -1001,22 +1003,26 @@ public class SmoothSpline
 	 */
 	private static final int determineInterval(double[] xt, double x, int ilo, int[] mflag)
 	{
-		int ihi, n = xt.length;
+		return determineInterval(xt.length, index -> xt[index], x, ilo, mflag);
+	}
+
+	static int determineInterval(int n, IntToDoubleFunction knotAt, double x, int ilo, int[] mflag)
+	{
+		int ihi;
 		if (mflag == null)
 			mflag = new int[1];
 
 		if(ilo < 0)
 		{
-			if (x < xt[0])
+			if (x < knotAt.applyAsDouble(0))
 			{
 				mflag[0] = -1;
 				return 0; // left_boundary
 			}
 			ilo = 0;
 		}
-		ihi = ilo + 1;
-		if (ihi >= n) {
-			if (x >= xt[n - 1]) // right_boundary
+		if (ilo >= n - 1) {
+			if (x >= knotAt.applyAsDouble(n - 1)) // right_boundary
 			{
 				mflag[0] = 1;
 				return n - 1;
@@ -1028,11 +1034,13 @@ public class SmoothSpline
 			}
 			ilo = n - 2;
 			ihi = n - 1;
+		} else {
+			ihi = ilo + 1;
 		}
 
-		if (x < xt[ihi])
+		if (x < knotAt.applyAsDouble(ihi))
 		{
-			if (x >= xt[ilo]) // `lucky': same interval as last time
+			if (x >= knotAt.applyAsDouble(ilo)) // `lucky': same interval as last time
 				return ilo;
 
 			// **** now x < xt[ilo] .	decrease  ilo  to capture  x 
@@ -1041,7 +1049,7 @@ public class SmoothSpline
 				ilo = ihi - istep;
 				if (ilo <= 0)
 				{
-					if (x < xt[0])
+					if (x < knotAt.applyAsDouble(0))
 					{
 						mflag[0] = -1;
 						return 0;
@@ -1049,7 +1057,7 @@ public class SmoothSpline
 					ilo = 0;
 					break;
 				}
-				if (x >= xt[ilo - 1])
+				if (x >= knotAt.applyAsDouble(ilo - 1))
 					break;
 			}
 		}
@@ -1057,10 +1065,9 @@ public class SmoothSpline
 			// **** now x >= xt[ihi] .	increase  ihi  to capture  x
 			for(int istep = 1; ; istep *= 2) {
 				ilo = ihi;
-				ihi = ilo + istep;
-				if (ihi >= n)
+				if (istep >= n - ilo)
 				{
-					if (x >= xt[n - 1]) //right_boundary;
+					if (x >= knotAt.applyAsDouble(n - 1)) //right_boundary;
 					{
 						mflag[0] = 1;
 						return n - 1;
@@ -1068,18 +1075,19 @@ public class SmoothSpline
 					ihi = n- 1;
 					break;
 				}
-				if (x < xt[ihi])
+				ihi = ilo + istep;
+				if (x < knotAt.applyAsDouble(ihi))
 					break;
 			}
 		}
 
 		//* **** now xt[ilo] <= x < xt[ihi] . narrow the interval.
 		for(;;) {
-			int middle = (ilo + ihi) / 2;
+			int middle = ilo + (ihi - ilo) / 2;
 			if (middle == ilo)
 				return ilo;
 			// note. it is assumed that middle = ilo in case ihi = ilo+1 .
-			if (x >= xt[middle])
+			if (x >= knotAt.applyAsDouble(middle))
 				ilo = middle;
 			else
 				ihi = middle;
